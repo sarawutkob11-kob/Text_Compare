@@ -1,0 +1,4120 @@
+{
+ "cp874_thai::default": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,200",
+    "9000000003,มานี,300",
+    "9000000004,ปิติ,400"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,250",
+    "9000000004,ปิติ,400",
+    "9000000005,ชูใจ,500"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    2,
+    0,
+    2
+   ],
+   [
+    "replace",
+    2,
+    4,
+    2,
+    3
+   ],
+   [
+    "equal",
+    4,
+    5,
+    3,
+    4
+   ],
+   [
+    "insert",
+    5,
+    5,
+    4,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "cp874_thai::enc_same": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,200",
+    "9000000003,มานี,300",
+    "9000000004,ปิติ,400"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,250",
+    "9000000004,ปิติ,400",
+    "9000000005,ชูใจ,500"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    2,
+    0,
+    2
+   ],
+   [
+    "replace",
+    2,
+    4,
+    2,
+    3
+   ],
+   [
+    "equal",
+    4,
+    5,
+    3,
+    4
+   ],
+   [
+    "insert",
+    5,
+    5,
+    4,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "cp874_thai::enc_separate": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,200",
+    "9000000003,มานี,300",
+    "9000000004,ปิติ,400"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,250",
+    "9000000004,ปิติ,400",
+    "9000000005,ชูใจ,500"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    2,
+    0,
+    2
+   ],
+   [
+    "replace",
+    2,
+    4,
+    2,
+    3
+   ],
+   [
+    "equal",
+    4,
+    5,
+    3,
+    4
+   ],
+   [
+    "insert",
+    5,
+    5,
+    4,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "cp874_thai::filter_column": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000002,สมหญิง,200",
+    "9000000003,มานี,300",
+    "9000000004,ปิติ,400"
+   ],
+   "nums": [
+    1,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000002,สมหญิง,250",
+    "9000000004,ปิติ,400",
+    "9000000005,ชูใจ,500"
+   ],
+   "nums": [
+    1,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    3,
+    1,
+    2
+   ],
+   [
+    "equal",
+    3,
+    4,
+    2,
+    3
+   ],
+   [
+    "insert",
+    4,
+    4,
+    3,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "cp874_thai::filter_contains": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [],
+   "nums": [],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [],
+   "nums": [],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "cp874_thai::filter_two_all_sorted": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "9000000002,สมหญิง,200",
+    "9000000003,มานี,300",
+    "9000000004,ปิติ,400"
+   ],
+   "nums": [
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "9000000002,สมหญิง,250",
+    "9000000004,ปิติ,400",
+    "9000000005,ชูใจ,500"
+   ],
+   "nums": [
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "replace",
+    0,
+    2,
+    0,
+    1
+   ],
+   [
+    "equal",
+    2,
+    3,
+    1,
+    2
+   ],
+   [
+    "insert",
+    3,
+    3,
+    2,
+    3
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "cp874_thai::filter_two_any": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,200",
+    "9000000003,มานี,300",
+    "9000000004,ปิติ,400"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,250",
+    "9000000004,ปิติ,400",
+    "9000000005,ชูใจ,500"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    2,
+    0,
+    2
+   ],
+   [
+    "replace",
+    2,
+    4,
+    2,
+    3
+   ],
+   [
+    "equal",
+    4,
+    5,
+    3,
+    4
+   ],
+   [
+    "insert",
+    5,
+    5,
+    4,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "cp874_thai::ignore_ws_case": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,200",
+    "9000000003,มานี,300",
+    "9000000004,ปิติ,400"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,250",
+    "9000000004,ปิติ,400",
+    "9000000005,ชูใจ,500"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    2,
+    0,
+    2
+   ],
+   [
+    "replace",
+    2,
+    4,
+    2,
+    3
+   ],
+   [
+    "equal",
+    4,
+    5,
+    3,
+    4
+   ],
+   [
+    "insert",
+    5,
+    5,
+    4,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "cp874_thai::no_col_detect": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,200",
+    "9000000003,มานี,300",
+    "9000000004,ปิติ,400"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,250",
+    "9000000004,ปิติ,400",
+    "9000000005,ชูใจ,500"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": null,
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    2,
+    0,
+    2
+   ],
+   [
+    "replace",
+    2,
+    4,
+    2,
+    3
+   ],
+   [
+    "equal",
+    4,
+    5,
+    3,
+    4
+   ],
+   [
+    "insert",
+    5,
+    5,
+    4,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "cp874_thai::sort_alpha_asc": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,200",
+    "9000000003,มานี,300",
+    "9000000004,ปิติ,400",
+    "รหัส,ชื่อ,ยอด"
+   ],
+   "nums": [
+    2,
+    3,
+    4,
+    5,
+    1
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "9000000001,สมชาย,100",
+    "9000000002,สมหญิง,250",
+    "9000000004,ปิติ,400",
+    "9000000005,ชูใจ,500",
+    "รหัส,ชื่อ,ยอด"
+   ],
+   "nums": [
+    2,
+    3,
+    4,
+    5,
+    1
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    3,
+    1,
+    2
+   ],
+   [
+    "equal",
+    3,
+    4,
+    2,
+    3
+   ],
+   [
+    "insert",
+    4,
+    4,
+    3,
+    4
+   ],
+   [
+    "equal",
+    4,
+    5,
+    4,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "cp874_thai::sort_column2": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000004,ปิติ,400",
+    "9000000003,มานี,300",
+    "9000000002,สมหญิง,200",
+    "9000000001,สมชาย,100"
+   ],
+   "nums": [
+    1,
+    5,
+    4,
+    3,
+    2
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000005,ชูใจ,500",
+    "9000000004,ปิติ,400",
+    "9000000002,สมหญิง,250",
+    "9000000001,สมชาย,100"
+   ],
+   "nums": [
+    1,
+    5,
+    4,
+    3,
+    2
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "insert",
+    1,
+    1,
+    1,
+    2
+   ],
+   [
+    "equal",
+    1,
+    2,
+    2,
+    3
+   ],
+   [
+    "replace",
+    2,
+    4,
+    3,
+    4
+   ],
+   [
+    "equal",
+    4,
+    5,
+    4,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "cp874_thai::sort_number_desc": {
+  "A": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000004,ปิติ,400",
+    "9000000003,มานี,300",
+    "9000000002,สมหญิง,200",
+    "9000000001,สมชาย,100"
+   ],
+   "nums": [
+    1,
+    5,
+    4,
+    3,
+    2
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "cp874",
+   "header": "รหัส,ชื่อ,ยอด",
+   "lines": [
+    "รหัส,ชื่อ,ยอด",
+    "9000000005,ชูใจ,500",
+    "9000000004,ปิติ,400",
+    "9000000002,สมหญิง,250",
+    "9000000001,สมชาย,100"
+   ],
+   "nums": [
+    1,
+    5,
+    4,
+    3,
+    2
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "insert",
+    1,
+    1,
+    1,
+    2
+   ],
+   [
+    "equal",
+    1,
+    2,
+    2,
+    3
+   ],
+   [
+    "replace",
+    2,
+    4,
+    3,
+    4
+   ],
+   [
+    "equal",
+    4,
+    5,
+    4,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "csv_headers::default": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "ACCOUNT_NO,CCY,PROD,BALANCE",
+    "9000000001,THB,SA,100.50",
+    "9000000002,USD,CA,200",
+    "9000000003,THB,FD,3000"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+    "9000000001,THB,SA,100.50,A",
+    "9000000002,USD,CA,250,A",
+    "9000000003,THB,FD,3000,C"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [
+   [
+    "replace",
+    0,
+    4,
+    0,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 4,
+   "removed": 0,
+   "total": 4
+  }
+ },
+ "csv_headers::enc_same": {
+  "A": {
+   "encoding": "utf-8",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "ACCOUNT_NO,CCY,PROD,BALANCE",
+    "9000000001,THB,SA,100.50",
+    "9000000002,USD,CA,200",
+    "9000000003,THB,FD,3000"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+    "9000000001,THB,SA,100.50,A",
+    "9000000002,USD,CA,250,A",
+    "9000000003,THB,FD,3000,C"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [
+   [
+    "replace",
+    0,
+    4,
+    0,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 4,
+   "removed": 0,
+   "total": 4
+  }
+ },
+ "csv_headers::enc_separate": {
+  "A": {
+   "encoding": "utf-8",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "ACCOUNT_NO,CCY,PROD,BALANCE",
+    "9000000001,THB,SA,100.50",
+    "9000000002,USD,CA,200",
+    "9000000003,THB,FD,3000"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+    "9000000001,THB,SA,100.50,A",
+    "9000000002,USD,CA,250,A",
+    "9000000003,THB,FD,3000,C"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [
+   [
+    "replace",
+    0,
+    4,
+    0,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 4,
+   "removed": 0,
+   "total": 4
+  }
+ },
+ "csv_headers::filter_column": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "ACCOUNT_NO,CCY,PROD,BALANCE",
+    "9000000001,THB,SA,100.50",
+    "9000000002,USD,CA,200",
+    "9000000003,THB,FD,3000"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+    "9000000001,THB,SA,100.50,A",
+    "9000000002,USD,CA,250,A",
+    "9000000003,THB,FD,3000,C"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [
+   [
+    "replace",
+    0,
+    4,
+    0,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 4,
+   "removed": 0,
+   "total": 4
+  }
+ },
+ "csv_headers::filter_contains": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [],
+   "nums": [],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [],
+   "nums": [],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "csv_headers::filter_two_all_sorted": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "9000000001,THB,SA,100.50",
+    "9000000002,USD,CA,200",
+    "9000000003,THB,FD,3000"
+   ],
+   "nums": [
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "9000000001,THB,SA,100.50,A",
+    "9000000002,USD,CA,250,A",
+    "9000000003,THB,FD,3000,C"
+   ],
+   "nums": [
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [
+   [
+    "replace",
+    0,
+    3,
+    0,
+    3
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 3,
+   "removed": 0,
+   "total": 3
+  }
+ },
+ "csv_headers::filter_two_any": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "ACCOUNT_NO,CCY,PROD,BALANCE",
+    "9000000001,THB,SA,100.50",
+    "9000000002,USD,CA,200",
+    "9000000003,THB,FD,3000"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+    "9000000001,THB,SA,100.50,A",
+    "9000000002,USD,CA,250,A",
+    "9000000003,THB,FD,3000,C"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [
+   [
+    "replace",
+    0,
+    4,
+    0,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 4,
+   "removed": 0,
+   "total": 4
+  }
+ },
+ "csv_headers::ignore_ws_case": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "ACCOUNT_NO,CCY,PROD,BALANCE",
+    "9000000001,THB,SA,100.50",
+    "9000000002,USD,CA,200",
+    "9000000003,THB,FD,3000"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+    "9000000001,THB,SA,100.50,A",
+    "9000000002,USD,CA,250,A",
+    "9000000003,THB,FD,3000,C"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [
+   [
+    "replace",
+    0,
+    4,
+    0,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 4,
+   "removed": 0,
+   "total": 4
+  }
+ },
+ "csv_headers::no_col_detect": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "ACCOUNT_NO,CCY,PROD,BALANCE",
+    "9000000001,THB,SA,100.50",
+    "9000000002,USD,CA,200",
+    "9000000003,THB,FD,3000"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+    "9000000001,THB,SA,100.50,A",
+    "9000000002,USD,CA,250,A",
+    "9000000003,THB,FD,3000,C"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "total": 4
+  },
+  "col_delim": null,
+  "header_note": "",
+  "ops": [
+   [
+    "replace",
+    0,
+    4,
+    0,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 4,
+   "removed": 0,
+   "total": 4
+  }
+ },
+ "csv_headers::sort_alpha_asc": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "9000000001,THB,SA,100.50",
+    "9000000002,USD,CA,200",
+    "9000000003,THB,FD,3000",
+    "ACCOUNT_NO,CCY,PROD,BALANCE"
+   ],
+   "nums": [
+    2,
+    3,
+    4,
+    1
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "9000000001,THB,SA,100.50,A",
+    "9000000002,USD,CA,250,A",
+    "9000000003,THB,FD,3000,C",
+    "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS"
+   ],
+   "nums": [
+    2,
+    3,
+    4,
+    1
+   ],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [
+   [
+    "replace",
+    0,
+    4,
+    0,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 4,
+   "removed": 0,
+   "total": 4
+  }
+ },
+ "csv_headers::sort_column2": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "9000000001,THB,SA,100.50",
+    "ACCOUNT_NO,CCY,PROD,BALANCE",
+    "9000000003,THB,FD,3000",
+    "9000000002,USD,CA,200"
+   ],
+   "nums": [
+    2,
+    1,
+    4,
+    3
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "9000000001,THB,SA,100.50,A",
+    "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+    "9000000003,THB,FD,3000,C",
+    "9000000002,USD,CA,250,A"
+   ],
+   "nums": [
+    2,
+    1,
+    4,
+    3
+   ],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [
+   [
+    "replace",
+    0,
+    4,
+    0,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 4,
+   "removed": 0,
+   "total": 4
+  }
+ },
+ "csv_headers::sort_number_desc": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CCY,PROD,BALANCE",
+   "lines": [
+    "ACCOUNT_NO,CCY,PROD,BALANCE",
+    "9000000003,THB,FD,3000",
+    "9000000002,USD,CA,200",
+    "9000000001,THB,SA,100.50"
+   ],
+   "nums": [
+    1,
+    4,
+    3,
+    2
+   ],
+   "total": 4
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+   "lines": [
+    "ACCOUNT_NO,CURRENCY,PROD,BALANCE,STATUS",
+    "9000000003,THB,FD,3000,C",
+    "9000000002,USD,CA,250,A",
+    "9000000001,THB,SA,100.50,A"
+   ],
+   "nums": [
+    1,
+    4,
+    3,
+    2
+   ],
+   "total": 4
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 2: 'CCY' → 'CURRENCY'; col 5: '' → 'STATUS'",
+  "ops": [
+   [
+    "replace",
+    0,
+    4,
+    0,
+    4
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 1,
+   "changed": 4,
+   "removed": 0,
+   "total": 4
+  }
+ },
+ "different::default": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line two",
+    "line three",
+    "line four",
+    "line five",
+    "line six"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line 2",
+    "line three",
+    "line five",
+    "line six",
+    "line seven"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "delete",
+    3,
+    4,
+    3,
+    3
+   ],
+   [
+    "equal",
+    4,
+    6,
+    3,
+    5
+   ],
+   [
+    "insert",
+    6,
+    6,
+    5,
+    6
+   ]
+  ],
+  "stats": {
+   "added": 1,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 1,
+   "total": 3
+  }
+ },
+ "different::enc_same": {
+  "A": {
+   "encoding": "utf-8",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line two",
+    "line three",
+    "line four",
+    "line five",
+    "line six"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line 2",
+    "line three",
+    "line five",
+    "line six",
+    "line seven"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "delete",
+    3,
+    4,
+    3,
+    3
+   ],
+   [
+    "equal",
+    4,
+    6,
+    3,
+    5
+   ],
+   [
+    "insert",
+    6,
+    6,
+    5,
+    6
+   ]
+  ],
+  "stats": {
+   "added": 1,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 1,
+   "total": 3
+  }
+ },
+ "different::enc_separate": {
+  "A": {
+   "encoding": "utf-8",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line two",
+    "line three",
+    "line four",
+    "line five",
+    "line six"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line 2",
+    "line three",
+    "line five",
+    "line six",
+    "line seven"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "delete",
+    3,
+    4,
+    3,
+    3
+   ],
+   [
+    "equal",
+    4,
+    6,
+    3,
+    5
+   ],
+   [
+    "insert",
+    6,
+    6,
+    5,
+    6
+   ]
+  ],
+  "stats": {
+   "added": 1,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 1,
+   "total": 3
+  }
+ },
+ "different::filter_column": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [],
+   "nums": [],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [],
+   "nums": [],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "different::filter_contains": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line two",
+    "line three",
+    "line four",
+    "line five",
+    "line six"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line 2",
+    "line three",
+    "line five",
+    "line six",
+    "line seven"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "delete",
+    3,
+    4,
+    3,
+    3
+   ],
+   [
+    "equal",
+    4,
+    6,
+    3,
+    5
+   ],
+   [
+    "insert",
+    6,
+    6,
+    5,
+    6
+   ]
+  ],
+  "stats": {
+   "added": 1,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 1,
+   "total": 3
+  }
+ },
+ "different::filter_two_all_sorted": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [],
+   "nums": [],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [],
+   "nums": [],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "different::filter_two_any": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [],
+   "nums": [],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [],
+   "nums": [],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "different::ignore_ws_case": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line two",
+    "line three",
+    "line four",
+    "line five",
+    "line six"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line 2",
+    "line three",
+    "line five",
+    "line six",
+    "line seven"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "delete",
+    3,
+    4,
+    3,
+    3
+   ],
+   [
+    "equal",
+    4,
+    6,
+    3,
+    5
+   ],
+   [
+    "insert",
+    6,
+    6,
+    5,
+    6
+   ]
+  ],
+  "stats": {
+   "added": 1,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 1,
+   "total": 3
+  }
+ },
+ "different::no_col_detect": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line two",
+    "line three",
+    "line four",
+    "line five",
+    "line six"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line 2",
+    "line three",
+    "line five",
+    "line six",
+    "line seven"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "col_delim": null,
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "delete",
+    3,
+    4,
+    3,
+    3
+   ],
+   [
+    "equal",
+    4,
+    6,
+    3,
+    5
+   ],
+   [
+    "insert",
+    6,
+    6,
+    5,
+    6
+   ]
+  ],
+  "stats": {
+   "added": 1,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 1,
+   "total": 3
+  }
+ },
+ "different::sort_alpha_asc": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line five",
+    "line four",
+    "line one",
+    "line six",
+    "line three",
+    "line two"
+   ],
+   "nums": [
+    5,
+    4,
+    1,
+    6,
+    3,
+    2
+   ],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line 2",
+    "line five",
+    "line one",
+    "line seven",
+    "line six",
+    "line three"
+   ],
+   "nums": [
+    2,
+    4,
+    1,
+    6,
+    5,
+    3
+   ],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "insert",
+    0,
+    0,
+    0,
+    1
+   ],
+   [
+    "equal",
+    0,
+    1,
+    1,
+    2
+   ],
+   [
+    "delete",
+    1,
+    2,
+    2,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "insert",
+    3,
+    3,
+    3,
+    4
+   ],
+   [
+    "equal",
+    3,
+    5,
+    4,
+    6
+   ],
+   [
+    "delete",
+    5,
+    6,
+    6,
+    6
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 4,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "different::sort_column2": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line two",
+    "line three",
+    "line four",
+    "line five",
+    "line six"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line 2",
+    "line three",
+    "line five",
+    "line six",
+    "line seven"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "delete",
+    3,
+    4,
+    3,
+    3
+   ],
+   [
+    "equal",
+    4,
+    6,
+    3,
+    5
+   ],
+   [
+    "insert",
+    6,
+    6,
+    5,
+    6
+   ]
+  ],
+  "stats": {
+   "added": 1,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 1,
+   "total": 3
+  }
+ },
+ "different::sort_number_desc": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line two",
+    "line three",
+    "line four",
+    "line five",
+    "line six"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "total": 6
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "line one",
+   "lines": [
+    "line one",
+    "line three",
+    "line five",
+    "line six",
+    "line seven",
+    "line 2"
+   ],
+   "nums": [
+    1,
+    3,
+    4,
+    5,
+    6,
+    2
+   ],
+   "total": 6
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "delete",
+    1,
+    2,
+    1,
+    1
+   ],
+   [
+    "equal",
+    2,
+    3,
+    1,
+    2
+   ],
+   [
+    "delete",
+    3,
+    4,
+    2,
+    2
+   ],
+   [
+    "equal",
+    4,
+    6,
+    2,
+    4
+   ],
+   [
+    "insert",
+    6,
+    6,
+    4,
+    6
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 3,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "identical::default": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    5,
+    0,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::enc_same": {
+  "A": {
+   "encoding": "utf-8",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    5,
+    0,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::enc_separate": {
+  "A": {
+   "encoding": "utf-8",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    5,
+    0,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::filter_column": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [],
+   "nums": [],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [],
+   "nums": [],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::filter_contains": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [],
+   "nums": [],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [],
+   "nums": [],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::filter_two_all_sorted": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [],
+   "nums": [],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [],
+   "nums": [],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::filter_two_any": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "9000000001"
+   ],
+   "nums": [
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "9000000001"
+   ],
+   "nums": [
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::ignore_ws_case": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    5,
+    0,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::no_col_detect": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": null,
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    5,
+    0,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::sort_alpha_asc": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "",
+    "9000000001",
+    "a",
+    "b",
+    "c d"
+   ],
+   "nums": [
+    3,
+    5,
+    1,
+    2,
+    4
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "",
+    "9000000001",
+    "a",
+    "b",
+    "c d"
+   ],
+   "nums": [
+    3,
+    5,
+    1,
+    2,
+    4
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    5,
+    0,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::sort_column2": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    5,
+    0,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "identical::sort_number_desc": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "a",
+   "lines": [
+    "a",
+    "b",
+    "",
+    "c d",
+    "9000000001"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "total": 5
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    5,
+    0,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "utf8::default": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000001,Alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,30",
+    "9000000004,Dave,400",
+    "9000000005,Erin,500",
+    "  9000000006,Frank,600  "
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000001,alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,300",
+    "9000000005,Erin,500",
+    "9000000006,Frank,600",
+    "9000000007,Gina,700"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "replace",
+    3,
+    5,
+    3,
+    4
+   ],
+   [
+    "equal",
+    5,
+    6,
+    4,
+    5
+   ],
+   [
+    "replace",
+    6,
+    7,
+    5,
+    7
+   ]
+  ],
+  "stats": {
+   "added": 3,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 3,
+   "total": 7
+  }
+ },
+ "utf8::enc_same": {
+  "A": {
+   "encoding": "utf-8",
+   "header": "﻿ID,NAME,AMOUNT",
+   "lines": [
+    "﻿ID,NAME,AMOUNT",
+    "9000000001,Alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,30",
+    "9000000004,Dave,400",
+    "9000000005,Erin,500",
+    "  9000000006,Frank,600  "
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000001,alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,300",
+    "9000000005,Erin,500",
+    "9000000006,Frank,600",
+    "9000000007,Gina,700"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 1: '﻿ID' → 'ID'",
+  "ops": [
+   [
+    "replace",
+    0,
+    2,
+    0,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "replace",
+    3,
+    5,
+    3,
+    4
+   ],
+   [
+    "equal",
+    5,
+    6,
+    4,
+    5
+   ],
+   [
+    "replace",
+    6,
+    7,
+    5,
+    7
+   ]
+  ],
+  "stats": {
+   "added": 3,
+   "blocks": 3,
+   "changed": 2,
+   "removed": 3,
+   "total": 8
+  }
+ },
+ "utf8::enc_separate": {
+  "A": {
+   "encoding": "utf-8",
+   "header": "﻿ID,NAME,AMOUNT",
+   "lines": [
+    "﻿ID,NAME,AMOUNT",
+    "9000000001,Alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,30",
+    "9000000004,Dave,400",
+    "9000000005,Erin,500",
+    "  9000000006,Frank,600  "
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000001,alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,300",
+    "9000000005,Erin,500",
+    "9000000006,Frank,600",
+    "9000000007,Gina,700"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "Header (first line) differs — col 1: '﻿ID' → 'ID'",
+  "ops": [
+   [
+    "replace",
+    0,
+    2,
+    0,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "replace",
+    3,
+    5,
+    3,
+    4
+   ],
+   [
+    "equal",
+    5,
+    6,
+    4,
+    5
+   ],
+   [
+    "replace",
+    6,
+    7,
+    5,
+    7
+   ]
+  ],
+  "stats": {
+   "added": 3,
+   "blocks": 3,
+   "changed": 2,
+   "removed": 3,
+   "total": 8
+  }
+ },
+ "utf8::filter_column": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000002,Bob,200",
+    "9000000004,Dave,400",
+    "9000000005,Erin,500",
+    "  9000000006,Frank,600  "
+   ],
+   "nums": [
+    1,
+    3,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000002,Bob,200",
+    "9000000003,Carol,300",
+    "9000000005,Erin,500",
+    "9000000006,Frank,600",
+    "9000000007,Gina,700"
+   ],
+   "nums": [
+    1,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    2,
+    0,
+    2
+   ],
+   [
+    "replace",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "equal",
+    3,
+    4,
+    3,
+    4
+   ],
+   [
+    "replace",
+    4,
+    5,
+    4,
+    6
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 1,
+   "removed": 1,
+   "total": 4
+  }
+ },
+ "utf8::filter_contains": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [],
+   "nums": [],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [],
+   "nums": [],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [],
+  "stats": {
+   "added": 0,
+   "blocks": 0,
+   "changed": 0,
+   "removed": 0,
+   "total": 0
+  }
+ },
+ "utf8::filter_two_all_sorted": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "9000000002,Bob,200",
+    "9000000004,Dave,400",
+    "9000000005,Erin,500"
+   ],
+   "nums": [
+    3,
+    5,
+    6
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "9000000002,Bob,200",
+    "9000000003,Carol,300",
+    "9000000005,Erin,500",
+    "9000000006,Frank,600",
+    "9000000007,Gina,700"
+   ],
+   "nums": [
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "insert",
+    3,
+    3,
+    3,
+    5
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 1,
+   "removed": 0,
+   "total": 3
+  }
+ },
+ "utf8::filter_two_any": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000001,Alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,30",
+    "9000000004,Dave,400",
+    "9000000005,Erin,500",
+    "  9000000006,Frank,600  "
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000001,alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,300",
+    "9000000005,Erin,500",
+    "9000000006,Frank,600",
+    "9000000007,Gina,700"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "replace",
+    3,
+    5,
+    3,
+    4
+   ],
+   [
+    "equal",
+    5,
+    6,
+    4,
+    5
+   ],
+   [
+    "replace",
+    6,
+    7,
+    5,
+    7
+   ]
+  ],
+  "stats": {
+   "added": 3,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 3,
+   "total": 7
+  }
+ },
+ "utf8::ignore_ws_case": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000001,Alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,30",
+    "9000000004,Dave,400",
+    "9000000005,Erin,500",
+    "  9000000006,Frank,600  "
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000001,alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,300",
+    "9000000005,Erin,500",
+    "9000000006,Frank,600",
+    "9000000007,Gina,700"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    3,
+    0,
+    3
+   ],
+   [
+    "replace",
+    3,
+    5,
+    3,
+    4
+   ],
+   [
+    "equal",
+    5,
+    7,
+    4,
+    6
+   ],
+   [
+    "insert",
+    7,
+    7,
+    6,
+    7
+   ]
+  ],
+  "stats": {
+   "added": 2,
+   "blocks": 2,
+   "changed": 0,
+   "removed": 2,
+   "total": 4
+  }
+ },
+ "utf8::no_col_detect": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000001,Alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,30",
+    "9000000004,Dave,400",
+    "9000000005,Erin,500",
+    "  9000000006,Frank,600  "
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000001,alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,300",
+    "9000000005,Erin,500",
+    "9000000006,Frank,600",
+    "9000000007,Gina,700"
+   ],
+   "nums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "total": 7
+  },
+  "col_delim": null,
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "equal",
+    2,
+    3,
+    2,
+    3
+   ],
+   [
+    "replace",
+    3,
+    5,
+    3,
+    4
+   ],
+   [
+    "equal",
+    5,
+    6,
+    4,
+    5
+   ],
+   [
+    "replace",
+    6,
+    7,
+    5,
+    7
+   ]
+  ],
+  "stats": {
+   "added": 3,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 3,
+   "total": 7
+  }
+ },
+ "utf8::sort_alpha_asc": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "9000000001,Alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,30",
+    "9000000004,Dave,400",
+    "9000000005,Erin,500",
+    "  9000000006,Frank,600  ",
+    "ID,NAME,AMOUNT"
+   ],
+   "nums": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    1
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "9000000001,alice,100",
+    "9000000002,Bob,200",
+    "9000000003,Carol,300",
+    "9000000005,Erin,500",
+    "9000000006,Frank,600",
+    "9000000007,Gina,700",
+    "ID,NAME,AMOUNT"
+   ],
+   "nums": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    1
+   ],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "replace",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "equal",
+    1,
+    2,
+    1,
+    2
+   ],
+   [
+    "replace",
+    2,
+    4,
+    2,
+    3
+   ],
+   [
+    "equal",
+    4,
+    5,
+    3,
+    4
+   ],
+   [
+    "replace",
+    5,
+    6,
+    4,
+    6
+   ],
+   [
+    "equal",
+    6,
+    7,
+    6,
+    7
+   ]
+  ],
+  "stats": {
+   "added": 3,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 3,
+   "total": 7
+  }
+ },
+ "utf8::sort_column2": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "  9000000006,Frank,600  ",
+    "9000000005,Erin,500",
+    "9000000004,Dave,400",
+    "9000000002,Bob,200",
+    "9000000001,Alice,100",
+    "9000000003,Carol,30"
+   ],
+   "nums": [
+    1,
+    7,
+    6,
+    5,
+    3,
+    2,
+    4
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000007,Gina,700",
+    "9000000006,Frank,600",
+    "9000000005,Erin,500",
+    "9000000003,Carol,300",
+    "9000000002,Bob,200",
+    "9000000001,alice,100"
+   ],
+   "nums": [
+    1,
+    7,
+    6,
+    5,
+    4,
+    3,
+    2
+   ],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    3
+   ],
+   [
+    "equal",
+    2,
+    3,
+    3,
+    4
+   ],
+   [
+    "replace",
+    3,
+    4,
+    4,
+    5
+   ],
+   [
+    "equal",
+    4,
+    5,
+    5,
+    6
+   ],
+   [
+    "replace",
+    5,
+    7,
+    6,
+    7
+   ]
+  ],
+  "stats": {
+   "added": 3,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 3,
+   "total": 7
+  }
+ },
+ "utf8::sort_number_desc": {
+  "A": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "  9000000006,Frank,600  ",
+    "9000000005,Erin,500",
+    "9000000004,Dave,400",
+    "9000000003,Carol,30",
+    "9000000002,Bob,200",
+    "9000000001,Alice,100"
+   ],
+   "nums": [
+    1,
+    7,
+    6,
+    5,
+    4,
+    3,
+    2
+   ],
+   "total": 7
+  },
+  "B": {
+   "encoding": "utf-8-sig",
+   "header": "ID,NAME,AMOUNT",
+   "lines": [
+    "ID,NAME,AMOUNT",
+    "9000000007,Gina,700",
+    "9000000006,Frank,600",
+    "9000000005,Erin,500",
+    "9000000003,Carol,300",
+    "9000000002,Bob,200",
+    "9000000001,alice,100"
+   ],
+   "nums": [
+    1,
+    7,
+    6,
+    5,
+    4,
+    3,
+    2
+   ],
+   "total": 7
+  },
+  "col_delim": ",",
+  "header_note": "",
+  "ops": [
+   [
+    "equal",
+    0,
+    1,
+    0,
+    1
+   ],
+   [
+    "replace",
+    1,
+    2,
+    1,
+    3
+   ],
+   [
+    "equal",
+    2,
+    3,
+    3,
+    4
+   ],
+   [
+    "replace",
+    3,
+    5,
+    4,
+    5
+   ],
+   [
+    "equal",
+    5,
+    6,
+    5,
+    6
+   ],
+   [
+    "replace",
+    6,
+    7,
+    6,
+    7
+   ]
+  ],
+  "stats": {
+   "added": 3,
+   "blocks": 3,
+   "changed": 1,
+   "removed": 3,
+   "total": 7
+  }
+ }
+}

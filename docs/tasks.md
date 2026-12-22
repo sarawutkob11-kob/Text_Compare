@@ -6,7 +6,7 @@
 > ทุก task หลัง T2 ต้องรัน test ทั้งชุด (รวม T1/T2) ให้ผ่านก่อนปิด task
 > ⚠ = task แตะ thread / event loop / busy state หนัก ให้หัวหน้าเรียก `developer` ด้วย model opus
 
-- [ ] T1: Golden test ของ logic + baseline hash (ทำก่อนแตะ source)
+- [x] T1: Golden test ของ logic + baseline hash (ทำก่อนแตะ source)
   - ผู้ทำ: qa-tester (ห้ามแก้ `text_compare_tool_new.py`)
   - ไฟล์: `tests/conftest.py`, `tests/golden/compare_golden.json`, `tests/golden/module_hashes.json`, `tests/test_logic_golden.py`, `tests/test_module_unchanged.py`
   - ทำอะไร:
@@ -20,7 +20,7 @@
       - import อนุญาตเพิ่มได้เฉพาะ `tkinter.font`
   - AC ที่ครอบคลุม: AC-1, AC-2
 
-- [ ] T2: Characterization test ของ GUI บนโค้ดเดิม
+- [x] T2: Characterization test ของ GUI บนโค้ดเดิม
   - ผู้ทำ: qa-tester (ห้ามแก้ source)
   - ไฟล์: `tests/test_gui_characterization.py`
   - ทำอะไร: เขียน test ที่ผ่านบนโค้ดเดิม และต้องผ่านต่อหลังแก้ UI โดยอ้างแค่ attribute ที่ design §5.1 ระบุว่าคงอยู่
@@ -41,7 +41,7 @@
       - ข้อความใน `diff_count_var`/`header_note_var`/encoding info ยัง assert ได้ เพราะต้องคงเดิม
   - AC ที่ครอบคลุม: AC-3, AC-4, AC-10 (ส่วน validate), AC-11, AC-14, AC-15, AC-16, AC-17
 
-- [ ] T3: ค่าคงที่ style + helper ระดับ module (ยังไม่ต่อเข้า UI)
+- [~] T3: ค่าคงที่ style + helper ระดับ module (ยังไม่ต่อเข้า UI)
   - ไฟล์: `text_compare_tool_new.py` (บล็อกใหม่หลัง `compare_files` + `import tkinter.font as tkfont`), `tests/test_ui_helpers.py`
   - ทำอะไร:
     - เพิ่ม `FONT_*`, `COLOR_*`, `PAD`, `paths_complete`, `compare_hint`, `delim_label`, `summarize_options` ตาม §3.1-3.3 และ `apply_app_style` ตาม §3.4 (สร้างฟังก์ชันไว้ แต่ยังไม่เรียกใน `__init__`)

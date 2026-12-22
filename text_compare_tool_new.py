@@ -1,4 +1,5 @@
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox
 import os
 import re
@@ -943,6 +944,147 @@ def compare_files(o, cancel, progress=None):
     return {"A": A, "B": B, "ops": ops, "stats": stats, "opts": o, "norm": norm,
             "header_note": header_notice(A, B, o["col_delim"], norm),
             "elapsed": time.time() - t0}
+
+
+# ---- UI constants & helpers (no Tk unless noted) ----
+FONT_FAMILY_UI = "Segoe UI"
+FONT_FAMILY_MONO = "Consolas"
+FONT_UI = (FONT_FAMILY_UI, 10)
+FONT_UI_BOLD = (FONT_FAMILY_UI, 10, "bold")
+FONT_UI_SMALL = (FONT_FAMILY_UI, 9)
+FONT_SECTION = (FONT_FAMILY_UI, 8, "bold")
+FONT_TITLE = (FONT_FAMILY_UI, 12, "bold")
+FONT_DIALOG_TITLE = (FONT_FAMILY_UI, 14, "bold")
+FONT_MONO = (FONT_FAMILY_MONO, 10)
+FONT_MONO_BOLD = (FONT_FAMILY_MONO, 10, "bold")
+FONT_MONO_LARGE = (FONT_FAMILY_MONO, 11)
+
+COLOR_BG = "#F4F5F7"
+COLOR_SURFACE = "#FFFFFF"
+COLOR_BORDER = "#D9DDE3"
+COLOR_TEXT = "#1F2328"
+COLOR_MUTED = "#4B5563"
+COLOR_DISABLED = "#9CA3AF"
+COLOR_ACCENT = "#1D4ED8"
+COLOR_ACCENT_DARK = "#1E3A8A"
+COLOR_ACCENT_SOFT = "#DBEAFE"
+COLOR_ACCENT_DISABLED = "#93A8D8"
+COLOR_CHANGED_BG, COLOR_CHANGED_FG = "#FEF6E4", "#92400E"
+COLOR_REMOVED_BG, COLOR_REMOVED_FG = "#FCE8E8", "#B42318"
+COLOR_ADDED_BG, COLOR_ADDED_FG = "#E6F6EA", "#166534"
+COLOR_WARN_FG = "#B42318"
+COLOR_ENC_SAME = ("#D4EDDA", "#155724")
+COLOR_ENC_DIFF = ("#FFF3CD", "#856404")
+PAD = 8
+
+
+def paths_complete(folder_mode, folder_scope, old_path, new_path):
+    single = folder_mode and folder_scope == "one"
+    return bool(old_path.strip()) and (single or bool(new_path.strip()))
+
+
+def compare_hint(folder_mode, folder_scope, old_path, new_path):
+    if paths_complete(folder_mode, folder_scope, old_path, new_path):
+        return ""
+    if folder_mode and folder_scope == "one":
+        return "Choose a folder to enable Compare"
+    kind = "folder" if folder_mode else "file"
+    old_empty, new_empty = not old_path.strip(), not new_path.strip()
+    if old_empty and new_empty:
+        return f"Choose the original {kind} and the new {kind} to enable Compare"
+    if old_empty:
+        return f"Choose the original {kind} to enable Compare"
+    return f"Choose the new {kind} to enable Compare"
+
+
+def delim_label(d):
+    if d in ("\t", "\\t"):
+        return "tab"
+    if d == " ":
+        return "space"
+    if d is None:
+        return "off"
+    return d
+
+
+def summarize_options(state):
+    parts = []
+    if state["ignore_ws"]:
+        parts.append("Ignore whitespace")
+    if state["ignore_case"]:
+        parts.append("Ignore case")
+    if state["context"] != 3:
+        parts.append(f"Context lines: {state['context']}")
+    if not state["show_nums"]:
+        parts.append("Line numbers hidden")
+    cd = state["col_delim"]
+    if cd is None:
+        parts.append("Changed columns: off")
+    elif cd != ",":
+        parts.append(f"Changed columns ({delim_label(cd)})")
+    if state["sort_on"]:
+        txt = f"Sort: {state['sort_mode']} {state['sort_order']}"
+        if state["sort_mode"] == "column":
+            txt += f", column {state['sort_col']} ({delim_label(state['sort_delim'])})"
+        parts.append(txt)
+    if state["filter_on"]:
+        n = len(state["filters"])
+        txt = f"Filter: {n} {'rule' if n == 1 else 'rules'}"
+        if state["filter_match"] == "any":
+            txt += ", match any"
+        if state["filter_delim"] != ",":
+            txt += f", delimiter {delim_label(state['filter_delim'])}"
+        parts.append(txt)
+    if state["enc_mode"] != "auto":
+        if state["enc_mode"] == "same":
+            parts.append(f"Encoding: {state['enc_both']}")
+        else:
+            parts.append(f"Encoding: {state['enc_old']} / {state['enc_new']}")
+    if state["save_diff"]:
+        parts.append(f"Save diff ({state['diff_format']})")
+    if state["ext"].strip() != ".*":
+        parts.append(f"Extension: {state['ext']}")
+    return len(parts), parts
+
+
+def apply_app_style(root):
+    """Apply the shared ttk theme/fonts to root (touches Tk)."""
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont", "TkMenuFont"):
+        tkfont.nametofont(name, root=root).configure(family=FONT_FAMILY_UI, size=10)
+    tkfont.nametofont("TkFixedFont", root=root).configure(family=FONT_FAMILY_MONO, size=10)
+    root.configure(background=COLOR_BG)
+
+    style.configure("TFrame", background=COLOR_BG)
+    style.configure("Card.TFrame", background=COLOR_SURFACE)
+    for s in ("TLabel", "TCheckbutton", "TRadiobutton", "TLabelframe", "TLabelframe.Label"):
+        style.configure(s, background=COLOR_BG, foreground=COLOR_TEXT)
+    for s in ("Card.TLabel", "Card.TCheckbutton", "Card.TRadiobutton"):
+        style.configure(s, background=COLOR_SURFACE, foreground=COLOR_TEXT)
+
+    style.configure("Accent.TButton", background=COLOR_ACCENT, foreground="#FFFFFF",
+                    font=FONT_UI_BOLD, borderwidth=0, padding=(12, 5))
+    style.map("Accent.TButton",
+              background=[("disabled", COLOR_ACCENT_DISABLED), ("active", COLOR_ACCENT_DARK)],
+              foreground=[("disabled", "#FFFFFF")])
+    style.configure("Mode.Toolbutton", background=COLOR_SURFACE, foreground=COLOR_TEXT, padding=(10, 4))
+    style.map("Mode.Toolbutton",
+              background=[("selected", COLOR_ACCENT), ("active", COLOR_ACCENT_SOFT)],
+              foreground=[("selected", "#FFFFFF")])
+
+    style.configure("Section.TLabel", font=FONT_SECTION, foreground=COLOR_MUTED)
+    style.configure("Muted.TLabel", font=FONT_UI_SMALL, foreground=COLOR_MUTED)
+    style.configure("Title.TLabel", font=FONT_TITLE)
+    style.configure("Warn.TLabel", foreground=COLOR_WARN_FG)
+    style.configure("Changed.TLabel", foreground=COLOR_CHANGED_FG, font=FONT_UI_BOLD)
+    style.configure("Removed.TLabel", foreground=COLOR_REMOVED_FG, font=FONT_UI_BOLD)
+    style.configure("Added.TLabel", foreground=COLOR_ADDED_FG, font=FONT_UI_BOLD)
+
+    rowheight = tkfont.Font(root=root, font=FONT_UI).metrics("linespace") + 6
+    style.configure("Treeview", rowheight=rowheight, font=FONT_UI)
+    style.configure("Treeview.Heading", font=FONT_UI_BOLD)
+    return style
 
 
 class TextComparisonApp:
