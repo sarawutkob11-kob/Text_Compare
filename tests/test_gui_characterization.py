@@ -424,7 +424,7 @@ class TestFilterConfigDialog:
                                         "case_sensitive": True}]
         assert dialogs["showwarning"] == []
         row = fdlg.filter_tree.item(fdlg.filter_tree.get_children()[0], "values")
-        assert tuple(str(x) for x in row) == ("column", "2", "greater_than", "100", "Yes")
+        assert tuple(str(x) for x in row) == ("Column", "2", "greater_than", "100", "Yes")  # Type column shows the display name
         # inputs are cleared after a successful add
         assert (fdlg.filter_type_var.get(), fdlg.column_pattern_var.get(),
                 fdlg.condition_var.get(), fdlg.filter_value_var.get(),

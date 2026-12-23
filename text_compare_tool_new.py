@@ -12,6 +12,8 @@ import threading
 import time
 import traceback
 import zipfile
+import zlib
+import base64
 from itertools import islice
 from pathlib import Path
 
@@ -948,34 +950,220 @@ def compare_files(o, cancel, progress=None):
 
 # ---- UI constants & helpers (no Tk unless noted) ----
 FONT_FAMILY_UI = "Segoe UI"
+FONT_FAMILY_UI_SEMIBOLD = "Segoe UI Semibold"
 FONT_FAMILY_MONO = "Consolas"
 FONT_UI = (FONT_FAMILY_UI, 10)
 FONT_UI_BOLD = (FONT_FAMILY_UI, 10, "bold")
+FONT_UI_SEMIBOLD = (FONT_FAMILY_UI_SEMIBOLD, 10)
 FONT_UI_SMALL = (FONT_FAMILY_UI, 9)
+FONT_UI_SMALL_SEMIBOLD = (FONT_FAMILY_UI_SEMIBOLD, 9)
 FONT_SECTION = (FONT_FAMILY_UI, 8, "bold")
-FONT_TITLE = (FONT_FAMILY_UI, 12, "bold")
-FONT_DIALOG_TITLE = (FONT_FAMILY_UI, 14, "bold")
+FONT_TITLE = (FONT_FAMILY_UI_SEMIBOLD, 11)
+FONT_DIALOG_TITLE = (FONT_FAMILY_UI_SEMIBOLD, 12)
 FONT_MONO = (FONT_FAMILY_MONO, 10)
+FONT_MONO_SMALL = (FONT_FAMILY_MONO, 9)
 FONT_MONO_BOLD = (FONT_FAMILY_MONO, 10, "bold")
 FONT_MONO_LARGE = (FONT_FAMILY_MONO, 11)
 
 COLOR_BG = "#F4F5F7"
 COLOR_SURFACE = "#FFFFFF"
 COLOR_BORDER = "#D9DDE3"
+COLOR_CONTROL_BORDER = "#B8BEC7"
+COLOR_DIVIDER = "#E5E7EB"
+COLOR_BORDER_STRONG = "#C3C8D0"
 COLOR_TEXT = "#1F2328"
 COLOR_MUTED = "#4B5563"
-COLOR_DISABLED = "#9CA3AF"
+COLOR_TEXT_SECONDARY = "#374151"
+COLOR_DISABLED = "#6B7280"
+COLOR_DISABLED_BORDER = "#D1D5DB"
 COLOR_ACCENT = "#1D4ED8"
 COLOR_ACCENT_DARK = "#1E3A8A"
 COLOR_ACCENT_SOFT = "#DBEAFE"
+COLOR_ACCENT_TINT = "#EEF3FF"
 COLOR_ACCENT_DISABLED = "#93A8D8"
+COLOR_TAB_BG = "#E9ECF0"
+COLOR_HEADING_BG = "#EEF0F3"
 COLOR_CHANGED_BG, COLOR_CHANGED_FG = "#FEF6E4", "#92400E"
 COLOR_REMOVED_BG, COLOR_REMOVED_FG = "#FCE8E8", "#B42318"
 COLOR_ADDED_BG, COLOR_ADDED_FG = "#E6F6EA", "#166534"
-COLOR_WARN_FG = "#B42318"
+COLOR_WARN_FG = "#9A3412"
+COLOR_DLG_BORDER = "#E1E4E8"
+COLOR_DLG_CONTROL_BORDER = "#C9CED6"
+COLOR_DLG_HEADING_BG = "#F3F4F6"
+COLOR_SELECTED_ROW = "#EAF1FF"
+COLOR_DLG_PANEL_BG = "#FAFBFC"
+COLOR_DANGER_BORDER = "#E7A39C"
 COLOR_ENC_SAME = ("#D4EDDA", "#155724")
 COLOR_ENC_DIFF = ("#FFF3CD", "#856404")
 PAD = 8
+
+
+def ui_scale(root):
+    """Display scale vs 96 dpi (touches Tk)."""
+    return root.winfo_fpixels("1i") / 96
+
+
+def rounded_png(width, height, radius, fill, border=None, sides="tlbr", corners="tl tr br bl",
+                dash=None, border_width=1, shape="rect", mark=None, mark_color="#FFFFFF",
+                margin_right=0):
+    """Pure (no Tk). RGBA PNG via zlib; edges anti-aliased by 4x4 supersampling (partial alpha).
+
+    border: one colour for `sides`, or a dict {side letter: colour}. dash=(on, off) dashes the
+    straight edges. shape="circle" and mark="check"/"dot" draw checkbox/radio indicators
+    (13px design size). margin_right adds transparent columns on the right."""
+    key = (width, height, radius, fill, tuple(sorted(border.items())) if isinstance(border, dict) else border,
+           sides, corners, dash, border_width, shape, mark, mark_color, margin_right)
+    cache = rounded_png.__dict__.setdefault("cache", {})  # pure function: reuse across roots/dialogs
+    if key in cache:
+        return cache[key]
+
+    def render():
+        def rgb(hexcolor):
+            hexcolor = hexcolor.lstrip("#")
+            return tuple(int(hexcolor[i:i + 2], 16) for i in (0, 2, 4))
+
+        if isinstance(border, dict):
+            bcol = {k: rgb(v) for k, v in border.items()}
+        elif border:
+            bcol = {k: rgb(border) for k in sides}
+        else:
+            bcol = {}
+        fcol = rgb(fill) if fill else None
+        mcol = rgb(mark_color)
+        cset = set(corners.split())
+        w, h, bw = width - margin_right, height, border_width
+        rad = {c: (radius if c in cset else 0) for c in ("tl", "tr", "br", "bl")}
+        ss = 4
+        sc = w / 13.0
+        tick = ((2.8 * sc, 6.2 * sc), (5.2 * sc, 9.0 * sc), (9.6 * sc, 2.6 * sc))
+
+        def inside(x, y, inset):
+            if shape == "circle":
+                r = min(w, h) / 2 - inset
+                return (x - w / 2) ** 2 + (y - h / 2) ** 2 <= r * r
+            if x < inset or x > w - inset or y < inset or y > h - inset:
+                return False
+            for c, near_x, near_y in (("tl", 1, 1), ("tr", 0, 1), ("br", 0, 0), ("bl", 1, 0)):
+                r = rad[c]
+                if not r:
+                    continue
+                cx = r if near_x else w - r
+                cy = r if near_y else h - r
+                if (x < r if near_x else x > w - r) and (y < r if near_y else y > h - r):
+                    return (x - cx) ** 2 + (y - cy) ** 2 <= max(r - inset, 0) ** 2
+            return True
+
+        def seg_dist(x, y, a, b):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            t = ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)
+            t = max(0.0, min(1.0, t))
+            return ((x - a[0] - t * dx) ** 2 + (y - a[1] - t * dy) ** 2) ** 0.5
+
+        def on_mark(x, y):
+            if mark == "dot":
+                return (x - w / 2) ** 2 + (y - h / 2) ** 2 <= (4 * sc) ** 2
+            if mark == "check":
+                return min(seg_dist(x, y, tick[0], tick[1]), seg_dist(x, y, tick[1], tick[2])) <= 0.85 * sc
+            return False
+
+        def band_color(x, y):
+            if shape == "circle":
+                return next(iter(bcol.values()), None)
+            d = {"l": x, "r": w - x, "t": y, "b": h - y}
+            side = min(d, key=d.get)
+            if side not in bcol:
+                return fcol
+            if dash:
+                u = (x if side in "tb" else y) - radius
+                span = (w if side in "tb" else h) - 2 * radius
+                if 0 <= u < span and int(u) % (dash[0] + dash[1]) >= dash[0]:
+                    return fcol
+            return bcol[side]
+
+        m = radius + bw + 1
+        fill_px = bytes(fcol) + b"\xff" if fcol else b"\0\0\0\0"
+
+        def pixel(pxl, py):
+            r_sum = g_sum = b_sum = cnt = 0
+            for i in range(ss):
+                for j in range(ss):
+                    x, y = pxl + (i + .5) / ss, py + (j + .5) / ss
+                    if not inside(x, y, 0):
+                        continue
+                    if mark and on_mark(x, y):
+                        c = mcol
+                    elif bcol and not inside(x, y, bw):
+                        c = band_color(x, y)
+                    else:
+                        c = fcol
+                    if c is not None:
+                        r_sum += c[0]
+                        g_sum += c[1]
+                        b_sum += c[2]
+                        cnt += 1
+            if cnt:
+                return bytes((r_sum // cnt, g_sum // cnt, b_sum // cnt, cnt * 255 // (ss * ss)))
+            return b"\0\0\0\0"
+
+        # Plain rectangles: away from the corners a pixel depends only on its distance band and the
+        # dash phase along the edge, so edge pixels are rendered once per (row|column, phase) and
+        # the fill interior is written as one repeated block (same bytes as per-pixel rendering).
+        fast = shape == "rect" and not mark and m * 2 <= w and m * 2 <= h
+        period = (dash[0] + dash[1]) if dash else 1
+        raw = bytearray()
+        if fast:
+            tail = b"\0\0\0\0" * (width - w)
+            hcache = {}   # (py, phase) -> pixel for columns m <= x < w - m
+            vcache = {}   # (px, phase) -> pixel for rows m <= y < h - m
+            mid_w = w - 2 * m
+            for py in range(height):
+                raw.append(0)
+                if m <= py < h - m:
+                    ph = (py - radius) % period if dash else 0
+                    for pxl in range(m):
+                        k = (pxl, ph)
+                        if k not in vcache:
+                            vcache[k] = pixel(pxl, py)
+                        raw += vcache[k]
+                    raw += fill_px * mid_w
+                    for pxl in range(w - m, w):
+                        k = (pxl, ph)
+                        if k not in vcache:
+                            vcache[k] = pixel(pxl, py)
+                        raw += vcache[k]
+                else:
+                    for pxl in range(w):
+                        if m <= pxl < w - m:
+                            k = (py, (pxl - radius) % period if dash else 0)
+                            if k not in hcache:
+                                hcache[k] = pixel(pxl, py)
+                            raw += hcache[k]
+                        else:
+                            raw += pixel(pxl, py)
+                raw += tail
+        else:
+            for py in range(height):
+                raw.append(0)
+                for pxl in range(width):
+                    if pxl >= w:
+                        raw += b"\0\0\0\0"
+                    elif shape == "rect" and not mark and m <= pxl < w - m and m <= py < h - m:
+                        raw += fill_px
+                    else:
+                        raw += pixel(pxl, py)
+
+        def chunk(kind, data):
+            body = kind + data
+            return len(data).to_bytes(4, "big") + body + zlib.crc32(body).to_bytes(4, "big")
+
+        ihdr = width.to_bytes(4, "big") + height.to_bytes(4, "big") + bytes((8, 6, 0, 0, 0))
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+                + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
+
+    if len(cache) >= 256:  # resizing the window must not grow the cache without bound
+        cache.pop(next(iter(cache)))
+    cache[key] = render()
+    return cache[key]
 
 
 def paths_complete(folder_mode, folder_scope, old_path, new_path):
@@ -1048,42 +1236,302 @@ def summarize_options(state):
 
 
 def apply_app_style(root):
-    """Apply the shared ttk theme/fonts to root (touches Tk)."""
+    """Apply the shared ttk theme/fonts/rounded image elements to root (touches Tk)."""
+    global FONT_UI_SEMIBOLD, FONT_UI_SMALL_SEMIBOLD, FONT_TITLE, FONT_DIALOG_TITLE
     style = ttk.Style(root)
     style.theme_use("clam")
     for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont", "TkMenuFont"):
         tkfont.nametofont(name, root=root).configure(family=FONT_FAMILY_UI, size=10)
     tkfont.nametofont("TkFixedFont", root=root).configure(family=FONT_FAMILY_MONO, size=10)
     root.configure(background=COLOR_BG)
+    if FONT_FAMILY_UI_SEMIBOLD not in tkfont.families(root):
+        FONT_UI_SEMIBOLD = (FONT_FAMILY_UI, 10, "bold")
+        FONT_UI_SMALL_SEMIBOLD = (FONT_FAMILY_UI, 9, "bold")
+        FONT_TITLE = (FONT_FAMILY_UI, 11, "bold")
+        FONT_DIALOG_TITLE = (FONT_FAMILY_UI, 12, "bold")
+
+    scale = ui_scale(root)
+    images = getattr(root, "_tc_images", None)
+    if images is None:  # a second call on the same root must keep the images the elements already use
+        images = root._tc_images = []
+    taken = set(style.element_names())
+    white, white_txt = COLOR_SURFACE, "#FFFFFF"
+
+    def px(v):
+        return round(v * scale)
+
+    def swap(layout, old, new):
+        out = []
+        for name, opts in layout:
+            opts = dict(opts)
+            if "children" in opts:
+                opts["children"] = swap(opts["children"], old, new)
+            if name == old:
+                opts.pop("border", None)
+            out.append((new if name == old else name, opts))
+        return out
+
+    def image(*args, **kw):
+        img = tk.PhotoImage(master=root, data=base64.b64encode(rounded_png(*args, **kw)))
+        images.append(img)
+        return img
+
+    def element(name, states, radius, fill, border=None, sides="tlbr",
+                corners="tl tr br bl", gap=0, **kw):
+        """Nine-slice image element. states: [(statespec, fill, border), ...] in priority order."""
+        if name in taken:
+            return
+        taken.add(name)
+        b = px(radius) + px(1)
+        # wide centre tile: ttk tiles the centre/edges with one blit per tile, so a 2px centre makes
+        # large frames (card, tab client) need ~10^5 alpha blits per redraw (tens of seconds)
+        size = 2 * b + 16
+        bside = sides if not isinstance(border, dict) else "".join(border)
+        pad = tuple(px(1) if (border and c in bside) else 0 for c in "ltrb")
+
+        def make(f, bd):
+            return image(size + gap, size, px(radius), f, bd, sides, corners,
+                         border_width=px(1), margin_right=gap, **kw)
+        base = make(fill, border)
+        specs = [(*st.split(), make(f, bd)) for st, f, bd in states]
+        # width/height keep the minimum size of the old 2b+2 image (the bigger tile must not grow widgets)
+        style.element_create(name, "image", base, *specs, border=(b, b, b + gap, b),
+                             padding=pad, sticky="nsew", width=2 * b + 2 + gap, height=2 * b + 2)
+
+    # original (unswapped) layouts live on root: a second call must not swap an already-swapped layout
+    originals = getattr(root, "_tc_layouts", None)
+    if originals is None:
+        originals = root._tc_layouts = {}
+
+    def restyle(sname, base, old, key, radius, fill, border=None, states=(), **kw):
+        element(key, states, radius, fill, border, **kw)
+        originals.setdefault(base, style.layout(base))
+        style.layout(sname, swap(originals[base], old, key))
+
+    def indicator(key, base, old, circle):
+        if key in taken:
+            return
+        taken.add(key)
+        size, gap = px(13), px(10)
+
+        def make(checked, disabled):
+            edge = "#D1D1D1" if disabled else ("#0075FF" if checked else "#767676")
+            fill = ("#0075FF" if not disabled else "#D1D1D1") if (checked and not circle) else white
+            mark_c = "#0075FF" if not disabled else "#D1D1D1"
+            return image(size + gap, size, px(2), fill, edge, shape="circle" if circle else "rect",
+                         border_width=px(1), margin_right=gap,
+                         mark=("dot" if circle else "check") if checked else None,
+                         mark_color=mark_c if circle else white_txt)
+        style.element_create(key, "image", make(False, False),
+                             ("disabled", "selected", make(True, True)), ("disabled", make(False, True)),
+                             ("selected", make(True, False)), sticky="")
+        style.layout(base, swap(style.layout(base), old, key))
+
+    def btn(sname, fill, border, dis_border, radius=3, fg=COLOR_TEXT, dis_fg=COLOR_DISABLED,
+            font=FONT_UI, pad=(12, 5), active=None, dis_fill=None, base="TButton", old="Button.border",
+            sides="tlbr", corners="tl tr br bl", sel=None):
+        sts = [("disabled", dis_fill or fill, dis_border)]
+        if active:
+            sts += [("pressed", active, active), ("active", active, active)]
+        if sel:
+            sts = [sts[0], ("selected", sel, sel)]
+        restyle(sname, base, old, "tc." + sname, radius, fill, border, sts, sides=sides, corners=corners)
+        # background shows through the transparent corner pixels of the image: every button sits on a
+        # white surface, so it must be white (not the button fill, which made Accent corners square)
+        style.configure(sname, background=white, foreground=fg, font=font, padding=(px(pad[0]), px(pad[1])),
+                        anchor="center", width=0)
+        style.map(sname, foreground=[("disabled", dis_fg)],
+                  background=[("disabled", white), ("pressed", white), ("active", white), ("selected", white)])
 
     style.configure("TFrame", background=COLOR_BG)
-    style.configure("Card.TFrame", background=COLOR_SURFACE)
     for s in ("TLabel", "TCheckbutton", "TRadiobutton", "TLabelframe", "TLabelframe.Label"):
         style.configure(s, background=COLOR_BG, foreground=COLOR_TEXT)
     for s in ("Card.TLabel", "Card.TCheckbutton", "Card.TRadiobutton"):
         style.configure(s, background=COLOR_SURFACE, foreground=COLOR_TEXT)
+    style.map("TCheckbutton", foreground=[("disabled", COLOR_DISABLED)],
+              background=[("disabled", COLOR_BG), ("active", COLOR_BG)])
+    style.map("TRadiobutton", foreground=[("disabled", COLOR_DISABLED)],
+              background=[("disabled", COLOR_BG), ("active", COLOR_BG)])
+    style.map("Card.TCheckbutton", foreground=[("disabled", COLOR_DISABLED)],
+              background=[("disabled", COLOR_SURFACE), ("active", COLOR_SURFACE)])
+    style.map("Card.TRadiobutton", foreground=[("disabled", COLOR_DISABLED)],
+              background=[("disabled", COLOR_SURFACE), ("active", COLOR_SURFACE)])
+    indicator("tc.check", "TCheckbutton", "Checkbutton.indicator", False)
+    indicator("tc.radio", "TRadiobutton", "Radiobutton.indicator", True)
 
-    style.configure("Accent.TButton", background=COLOR_ACCENT, foreground="#FFFFFF",
-                    font=FONT_UI_BOLD, borderwidth=0, padding=(12, 5))
-    style.map("Accent.TButton",
-              background=[("disabled", COLOR_ACCENT_DISABLED), ("active", COLOR_ACCENT_DARK)],
-              foreground=[("disabled", "#FFFFFF")])
+    # frames: (style, radius, fill, border colour or {side: colour})
+    for sname, r, fill, bd in (
+            ("Card.TFrame", 3, white, COLOR_BORDER),
+            ("HeaderBar.TFrame", 0, white, {"b": COLOR_BORDER}),
+            ("ResultsBar.TFrame", 0, white, {"b": COLOR_BORDER}),
+            ("StatusBar.TFrame", 0, white, {"t": COLOR_BORDER}),
+            ("OptionsRule.TFrame", 0, white, {"t": COLOR_DIVIDER}),
+            ("TabBar.TFrame", 0, white, {"b": COLOR_DIVIDER}),
+            ("OptBottom.TFrame", 0, white, {"t": COLOR_DIVIDER}),
+            ("OptCol.TFrame", 0, white, {"r": COLOR_DIVIDER}),
+            ("OptionsPanel.TFrame", 3, white, COLOR_DIVIDER),
+            ("DlgHead.TFrame", 0, white, {"b": COLOR_DLG_BORDER}),
+            ("DlgFooter.TFrame", 0, white, {"t": COLOR_DLG_BORDER}),
+            ("DlgSection.TFrame", 8, white, COLOR_DLG_BORDER),
+            ("DlgSecMid.TFrame", 0, white, {"l": COLOR_DLG_BORDER, "r": COLOR_DLG_BORDER}),
+            ("DlgPanel.TFrame", 8, COLOR_DLG_PANEL_BG, COLOR_DLG_BORDER)):
+        restyle(sname, "TFrame", "Frame.border", "tc." + sname, r, fill, bd)
+        # DlgPanel sits on the white Filters dialog: its transparent corners must show white
+        # (Card sits on the grey root, so its corners show COLOR_BG; OptionsPanel sits inside the white card)
+        style.configure(sname, background=white if sname == "DlgPanel.TFrame" else
+                        COLOR_BG if sname == "Card.TFrame" else fill)
+    # rounded dialog sections are built from three frames (top, middle, bottom) so that no child
+    # covers the corner arcs: sides colour = COLOR_DLG_BORDER everywhere
+    edge = lambda sides: {c: COLOR_DLG_BORDER for c in sides}
+    # top cap in the table-heading colour: a short strip, so only its top edge is a nine-slice border
+    cap_b = px(8) + px(1)
+    # caps are short strips (about one corner high): a 9-slice with only the top (or bottom) slice
+    # so the strip is not squeezed below the sum of its slices (that cut the bottom arcs off)
+    for cname, cfill, csides, ccorners, cborder in (
+            ("DlgSecTopHead.TFrame", COLOR_DLG_HEADING_BG, "tlr", "tl tr", (cap_b, cap_b, cap_b, 0)),
+            ("DlgSecBot.TFrame", white, "blr", "bl br", (cap_b, 0, cap_b, cap_b)),
+            ("DlgSecBotW.TFrame", white, "blr", "bl br", (cap_b, 0, cap_b, cap_b))):
+        if "tc." + cname not in taken:
+            cap_img = image(2 * cap_b + 16, cap_b + 4, px(8), cfill, edge(csides), corners=ccorners,
+                            border_width=px(1))
+            style.element_create("tc." + cname, "image", cap_img, border=cborder, padding=(0, 0, 0, 0),
+                                 sticky="nsew")
+            taken.add("tc." + cname)
+    # background = what shows in the transparent corners = the colour of the surface the section sits on
+    # (Folder: grey pane; Filters: white dialog; the "W" bottom is the Filters one)
+    for sname, fill, bd, cn, corner_bg in (
+            ("DlgSecTop.TFrame", white, edge("tlrb"), "tl tr", COLOR_BG),
+            ("DlgSecTopHead.TFrame", COLOR_DLG_HEADING_BG, edge("tlr"), "tl tr", white),
+            ("DlgSecBot.TFrame", white, edge("blr"), "bl br", COLOR_BG),
+            ("DlgSecBotW.TFrame", white, edge("blr"), "bl br", white)):
+        restyle(sname, "TFrame", "Frame.border", "tc." + sname, 8, fill, bd, corners=cn)
+        style.configure(sname, background=corner_bg)
+
+    # buttons
+    btn("TButton", white, COLOR_CONTROL_BORDER, COLOR_DISABLED_BORDER)
+    btn("Accent.TButton", COLOR_ACCENT, COLOR_ACCENT, COLOR_ACCENT_DISABLED, fg=white_txt,
+        dis_fg=white_txt, font=FONT_UI_SEMIBOLD, active=COLOR_ACCENT_DARK, dis_fill=COLOR_ACCENT_DISABLED)
+    btn("Outline.TButton", white, COLOR_ACCENT, COLOR_DISABLED_BORDER, fg=COLOR_ACCENT, font=FONT_UI_SEMIBOLD)
+    btn("Toggle.TButton", white, COLOR_CONTROL_BORDER, COLOR_DISABLED_BORDER, pad=(14, 8))
+    btn("ToggleOn.TButton", COLOR_ACCENT_TINT, COLOR_ACCENT, COLOR_DISABLED_BORDER, fg=COLOR_ACCENT_DARK,
+        pad=(14, 7))
+    btn("Dlg.TButton", white, COLOR_DLG_CONTROL_BORDER, COLOR_DISABLED_BORDER, radius=6)
+    btn("DlgAccent.TButton", COLOR_ACCENT, COLOR_ACCENT, COLOR_ACCENT_DISABLED, radius=6, fg=white_txt,
+        dis_fg=white_txt, font=FONT_UI_SEMIBOLD, active=COLOR_ACCENT_DARK, dis_fill=COLOR_ACCENT_DISABLED)
+    btn("DlgOutline.TButton", white, COLOR_ACCENT, COLOR_DISABLED_BORDER, radius=6, fg=COLOR_ACCENT)
+    btn("DlgDanger.TButton", white, COLOR_DANGER_BORDER, COLOR_DISABLED_BORDER, radius=6, fg=COLOR_REMOVED_FG)
+    # segmented control (shared edge = right border of the left button)
+    for sname, sd, cn in (("Left.Mode.Toolbutton", "tlbr", "tl bl"), ("Mid.Mode.Toolbutton", "tbr", ""),
+                          ("Right.Mode.Toolbutton", "tbr", "tr br")):
+        btn(sname, white, COLOR_CONTROL_BORDER, COLOR_DISABLED_BORDER, pad=(14, 6), base="Toolbutton",
+            old="Toolbutton.border", sides=sd, corners=cn, sel=COLOR_ACCENT)
+        style.map(sname, foreground=[("disabled", COLOR_DISABLED), ("selected", white_txt)])
+
     style.configure("Mode.Toolbutton", background=COLOR_SURFACE, foreground=COLOR_TEXT, padding=(10, 4))
     style.map("Mode.Toolbutton",
               background=[("selected", COLOR_ACCENT), ("active", COLOR_ACCENT_SOFT)],
               foreground=[("selected", "#FFFFFF")])
 
+    # entry / combobox / spinbox fields
+    def field(sname, base, old, radius, border, pad, focus=COLOR_ACCENT):
+        restyle(sname, base, old, "tc." + sname, radius, white, border,
+                [("disabled", white, COLOR_DISABLED_BORDER), ("focus", white, focus)])
+        if base == "TCombobox":  # arrow must sit inside the rounded field
+            style.layout(sname, [("tc." + sname, {"sticky": "nswe", "children": [
+                ("Combobox.downarrow", {"side": "right", "sticky": "ns"}),
+                ("Combobox.padding", {"sticky": "nswe", "children": [
+                    ("Combobox.textarea", {"sticky": "nswe"})]})]})])
+        style.configure(sname, padding=(px(pad[0]), px(pad[1])), fieldbackground=white,
+                        foreground=COLOR_TEXT, background=white, arrowcolor=COLOR_TEXT,
+                        bordercolor=white, lightcolor=white, darkcolor=white, insertcolor=COLOR_TEXT)
+        style.map(sname, foreground=[("disabled", COLOR_DISABLED)], fieldbackground=[("disabled", white)])
+    field("TEntry", "TEntry", "Entry.field", 3, COLOR_CONTROL_BORDER, (6, 3))
+    field("Path.TEntry", "TEntry", "Entry.field", 3, COLOR_CONTROL_BORDER, (10, 8))
+    field("PathCompact.TEntry", "TEntry", "Entry.field", 3, COLOR_CONTROL_BORDER, (9, 7))
+    field("Dlg.TEntry", "TEntry", "Entry.field", 6, COLOR_DLG_CONTROL_BORDER, (9, 7))
+    field("TCombobox", "TCombobox", "Combobox.field", 3, COLOR_CONTROL_BORDER, (6, 3))
+    field("Dlg.TCombobox", "TCombobox", "Combobox.field", 6, COLOR_DLG_CONTROL_BORDER, (8, 6))
+    field("TSpinbox", "TSpinbox", "Spinbox.field", 3, COLOR_CONTROL_BORDER, (6, 3))
+    style.map("TCombobox", fieldbackground=[("readonly", white), ("disabled", white)],
+              foreground=[("readonly", COLOR_TEXT), ("disabled", COLOR_DISABLED)])
+    style.map("Dlg.TCombobox", fieldbackground=[("readonly", white), ("disabled", white)],
+              foreground=[("readonly", COLOR_TEXT), ("disabled", COLOR_DISABLED)])
+
+    # labels
+    restyle("Badge.TLabel", "TLabel", "Label.border", "tc.badge", 3, COLOR_ACCENT_SOFT)
+    style.configure("Badge.TLabel", background=COLOR_SURFACE, foreground=COLOR_ACCENT_DARK, font=FONT_UI_SMALL,
+                    padding=(px(7), px(1)))
+    style.configure("Placeholder.TLabel", foreground=COLOR_MUTED, font=FONT_UI, padding=px(28), anchor="center")
+    style.configure("FieldLabel.TLabel", foreground=COLOR_TEXT, font=FONT_UI_SEMIBOLD)
+    style.configure("Secondary.TLabel", foreground=COLOR_TEXT_SECONDARY, font=FONT_UI_SMALL)
+    style.configure("Total.TLabel", foreground=COLOR_TEXT, font=FONT_UI_SEMIBOLD)
     style.configure("Section.TLabel", font=FONT_SECTION, foreground=COLOR_MUTED)
     style.configure("Muted.TLabel", font=FONT_UI_SMALL, foreground=COLOR_MUTED)
     style.configure("Title.TLabel", font=FONT_TITLE)
-    style.configure("Warn.TLabel", foreground=COLOR_WARN_FG)
-    style.configure("Changed.TLabel", foreground=COLOR_CHANGED_FG, font=FONT_UI_BOLD)
-    style.configure("Removed.TLabel", foreground=COLOR_REMOVED_FG, font=FONT_UI_BOLD)
-    style.configure("Added.TLabel", foreground=COLOR_ADDED_FG, font=FONT_UI_BOLD)
+    style.configure("Warn.TLabel", foreground=COLOR_WARN_FG, font=FONT_UI_SMALL)
+    style.configure("Changed.TLabel", foreground=COLOR_CHANGED_FG, font=FONT_UI_SEMIBOLD)
+    style.configure("Removed.TLabel", foreground=COLOR_REMOVED_FG, font=FONT_UI_SEMIBOLD)
+    style.configure("Added.TLabel", foreground=COLOR_ADDED_FG, font=FONT_UI_SEMIBOLD)
 
-    rowheight = tkfont.Font(root=root, font=FONT_UI).metrics("linespace") + 6
-    style.configure("Treeview", rowheight=rowheight, font=FONT_UI)
-    style.configure("Treeview.Heading", font=FONT_UI_BOLD)
+    # notebook (tab gap = transparent right column of the tab image)
+    restyle("TNotebook", "TNotebook", "Notebook.client", "tc.nbclient", 0, white,
+            COLOR_BORDER_STRONG)
+    style.layout("TNotebook.Tab", swap(style.layout("TNotebook.Tab"), "Notebook.tab", "tc.nbtab"))
+    element("tc.nbtab", [("selected", white, COLOR_BORDER_STRONG)], 3, COLOR_TAB_BG, COLOR_BORDER_STRONG,
+            sides="tlr", corners="tl tr", gap=px(2))
+    style.configure("TNotebook", background=COLOR_BG, borderwidth=0, tabmargins=(0, 0, 0, 0))
+    style.configure("TNotebook.Tab", padding=(px(14), px(7)), font=FONT_UI, foreground=COLOR_TEXT,
+                    background=COLOR_BG)
+    style.map("TNotebook.Tab", padding=[("selected", (px(14), px(8)))],
+              font=[("selected", FONT_UI_SEMIBOLD)], expand=[("selected", (0, 0, 0, px(1)))])
+
+    # treeview
+    lsp = tkfont.Font(root=root, font=FONT_UI_SMALL).metrics("linespace")
+    for sname, rowh, sel_bg, sel_fg in (("Treeview", 10, COLOR_ACCENT, white_txt),
+                                        ("Dlg.Treeview", 14, COLOR_SELECTED_ROW, COLOR_TEXT)):
+        style.configure(sname, rowheight=lsp + px(rowh + 1), font=FONT_UI_SMALL, background=white,
+                        fieldbackground=white, foreground=COLOR_TEXT, borderwidth=0, bordercolor=white,
+                        lightcolor=white, darkcolor=white)
+        style.map(sname, background=[("selected", sel_bg)], foreground=[("selected", sel_fg)])
+    # no 1px field ring: the Filters table sits flush inside its rounded frame
+    style.layout("Dlg.Treeview", [("Treeview.padding", {"sticky": "nswe", "children": [
+        ("Treeview.treearea", {"sticky": "nswe"})]})])
+    for sname, fill, bd, fg, pad, font in (
+            ("Treeview.Heading", COLOR_HEADING_BG, {"b": COLOR_BORDER_STRONG, "r": COLOR_BORDER},
+             COLOR_TEXT, (8, 6), FONT_UI_SMALL_SEMIBOLD),
+            ("Dlg.Treeview.Heading", COLOR_DLG_HEADING_BG, {"b": COLOR_DISABLED_BORDER},
+             COLOR_TEXT_SECONDARY, (10, 7), FONT_UI_SMALL_SEMIBOLD)):
+        restyle(sname, "Treeview.Heading", "Treeheading.cell", "tc." + sname, 0, fill, bd)
+        style.configure(sname, background=fill, foreground=fg, font=font, padding=(px(pad[0]), px(pad[1])),
+                        borderwidth=0, relief="flat", bordercolor=fill, lightcolor=fill, darkcolor=fill)
+        style.map(sname, background=[], foreground=[])
+
+    # progress / scrollbar / flat borders on widgets without images
+    style.configure("Horizontal.TProgressbar", troughcolor=COLOR_DIVIDER, background=COLOR_ACCENT,
+                    bordercolor=COLOR_DIVIDER, lightcolor=COLOR_ACCENT, darkcolor=COLOR_ACCENT,
+                    borderwidth=0, thickness=px(6))
+    for s in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
+        style.configure(s, background=COLOR_BORDER_STRONG, troughcolor=COLOR_BG, bordercolor=COLOR_BG,
+                        lightcolor=COLOR_BORDER_STRONG, darkcolor=COLOR_BORDER_STRONG,
+                        arrowcolor=COLOR_MUTED, relief="flat", borderwidth=0)
+    style.configure("TLabelframe", bordercolor=COLOR_BORDER, lightcolor=COLOR_BG, darkcolor=COLOR_BG)
+    for s in ("TPanedwindow", "Sash"):
+        style.configure(s, background=COLOR_BG, bordercolor=COLOR_BG, lightcolor=COLOR_BG, darkcolor=COLOR_BG)
+    style.configure("Sash", sashthickness=px(16), gripcount=0)
+
+    # dialogs (Folder results / Filters): plain white and panel-coloured surfaces
+    style.configure("Plain.TFrame", background=white)
+    style.configure("DlgPanelIn.TFrame", background=COLOR_DLG_PANEL_BG)
+    for s, bg in (("DlgPanel", COLOR_DLG_PANEL_BG),):
+        style.configure(s + ".TLabel", background=bg, foreground=COLOR_TEXT_SECONDARY, font=FONT_UI)
+        for kind in ("Radiobutton", "Checkbutton"):
+            style.configure(f"{s}.T{kind}", background=bg, foreground=COLOR_TEXT, font=FONT_UI)
+            style.map(f"{s}.T{kind}", foreground=[("disabled", COLOR_DISABLED)],
+                      background=[("disabled", bg), ("active", bg)])
+    style.configure("DlgPanel.Title.TLabel", background=COLOR_DLG_PANEL_BG, foreground=COLOR_TEXT,
+                    font=FONT_UI_SEMIBOLD)
+    style.configure("Dlg.TLabelframe", background=white, bordercolor=white, lightcolor=white, darkcolor=white)
+    style.configure("Dlg.TLabelframe.Label", background=white, foreground=COLOR_MUTED, font=FONT_UI_SMALL)
     return style
 
 
@@ -1109,6 +1557,10 @@ class TextComparisonApp:
         self.folder_mode = tk.BooleanVar(value=False)
         self.folder_scope = tk.StringVar(value="two")
         self.folder_result = None
+        self.compare_mode = tk.StringVar(value="files")  # files, folders, one_folder (mirror of folder_mode/scope)
+        self._last_run = None  # None, "file", "folder"
+        self._options_expanded = False  # Options panel always starts collapsed
+        self._input_collapsed = False  # input card collapses only after a successful compare
 
         # Sorting options
         self.enable_sorting = tk.BooleanVar(value=False)
@@ -1153,6 +1605,13 @@ class TextComparisonApp:
         self._busy = False
         self._syncing = False
 
+        apply_app_style(self.root)
+        self._scale = ui_scale(self.root)
+        self._card_padx = None
+        self._ph_job = None
+        self._ph_key = None
+        self._ph_image = None
+        self._stats_for = None
         self._create_ui()
         # Add proper window close protocol
         self.root.protocol("WM_DELETE_WINDOW", self._on_closing)
@@ -1172,96 +1631,326 @@ class TextComparisonApp:
         finally:
             self.root.destroy()
 
+    def _px(self, v):
+        return round(v * self._scale)
+
+    def _init_local_styles(self):
+        # borderless white surfaces for frames/labels nested inside a Card (Card.TFrame has a border)
+        st = ttk.Style(self.root)
+        st.configure("Surface.TFrame", background=COLOR_SURFACE)
+        st.configure("On.Badge.TLabel", background=COLOR_ACCENT_TINT)
+        st.configure("Surface.TLabelframe", background=COLOR_SURFACE)
+        st.configure("Surface.TLabelframe.Label", background=COLOR_SURFACE, foreground=COLOR_TEXT)
+        # the dashed image is the whole widget: no border/padding elements around it
+        st.layout("Placeholder.TLabel", [("Label.label", {"sticky": "nswe"})])
+        # checkbox/radio rows in the cards are text-high (mockup label rows), spacing comes from the 9px gaps
+        for s in ("Card.TCheckbutton", "Card.TRadiobutton"):
+            st.configure(s, padding=0)
+        # B-Results progress: 6px rail #E5E7EB, bar #1D4ED8. clam's trough/bar add 2px bevels and ignore
+        # thickness, so use the flat default-theme elements (they honour thickness/borderwidth)
+        names = st.element_names()
+        # names must end in .trough/.pbar: the progressbar widget finds its parts by those suffixes
+        for key, elem in (("tc.Flat.trough", "Horizontal.Progressbar.trough"), ("tc.Flat.pbar", "Horizontal.Progressbar.pbar")):
+            if key not in names:
+                st.element_create(key, "from", "default", elem)
+        st.layout("Horizontal.TProgressbar", [("tc.Flat.trough", {"sticky": "nswe", "children": [
+            ("tc.Flat.pbar", {"side": "left", "sticky": "ns"})]})])
+        st.configure("Horizontal.TProgressbar", troughrelief="flat", pbarrelief="flat", borderwidth=0,
+                     thickness=self._px(6), troughcolor=COLOR_DIVIDER, background=COLOR_ACCENT)
+
     def _create_ui(self):
-        canvas = tk.Canvas(self.root)
-        scrollbar = ttk.Scrollbar(self.root, orient="vertical", command=canvas.yview)
-        self.scrollable_frame = ttk.Frame(canvas)
-        self.scrollable_frame.bind("<Configure>", lambda e: self._update_scroll_region())
-        self.canvas_window = canvas.create_window((0, 0), window=self.scrollable_frame, anchor="n")
-        canvas.configure(yscrollcommand=scrollbar.set)
-        canvas.bind("<Configure>", self._on_canvas_configure)
-        # Pack the canvas and scrollbar
-        canvas.pack(side="left", fill="both", expand=True, padx=10, pady=10)
-        scrollbar.pack(side="right", fill="y")
-        # Store canvas reference
-        self.canvas = canvas
+        # pack order matters: header, status bar (BOTTOM), input card, results area
+        self._init_local_styles()
+        self._create_header_bar(self.root)
+        self._create_status_bar(self.root)
 
-        # Bind mousewheel to canvas for scrolling
-        def _on_mousewheel(event):
-            canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+        self.input_card = ttk.Frame(self.root, style="Card.TFrame", padding=self._px(24))
+        self.input_card.pack(side=tk.TOP, fill=tk.X, padx=self._px(20), pady=(self._px(40), 0))
+        self._create_file_selection(self.input_card)
+        self._create_options_bar(self.input_card)
+        self._create_options_section(self.input_card)
 
-        canvas.bind("<Enter>", lambda e: canvas.bind_all("<MouseWheel>", _on_mousewheel))
-        canvas.bind("<Leave>", lambda e: canvas.unbind_all("<MouseWheel>"))
+        self.results_area = ttk.Frame(self.root)
+        self.results_area.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+        self._create_results_section(self.results_area)
+        self._refresh_results_view()
+        self._register_options_traces()
+        self._refresh_options_summary()
+        self._register_path_traces()
+        self._update_action_states()
+        self._apply_input_layout()
+        self.root.bind("<Configure>", self._on_root_configure, add="+")
 
-        # Use scrollable_frame as the main_frame for all UI elements
-        main_frame = self.scrollable_frame
-        # File selection section
-        self._create_file_selection(main_frame)
-        # Options section
-        self._create_options_section(main_frame)
-        # Action buttons
-        self._create_action_buttons(main_frame)
-        # Results section
-        self._create_results_section(main_frame)
-        # Add encoding info display section
-        self._create_encoding_info_section(main_frame)
-        # Status bar
-        self._create_status_bar(main_frame)
+    def _register_path_traces(self):
+        # traces run on the main thread only (workers never set Tk variables); the busy check
+        # lives in _update_compare_state so typing a path during a run keeps Compare disabled
+        for var in (self.old_file_path, self.new_file_path, self.folder_mode, self.folder_scope):
+            var.trace_add("write", lambda *_: self._update_compare_state())
 
-    def _on_canvas_configure(self, event):
-        # natural width, centered, but never wider than the window (wide children scroll inside themselves)
-        width = min(self.scrollable_frame.winfo_reqwidth(), event.width)
-        self.canvas.itemconfigure(self.canvas_window, width=width)
-        self.canvas.coords(self.canvas_window, event.width // 2, 0)
-        # Update the scroll region
-        self._update_scroll_region()
+    def _on_root_configure(self, event):
+        if event.widget is self.root:
+            self._recenter()
+            if self._options_expanded and event.height != getattr(self, "_last_root_h", None):
+                self._last_root_h = event.height
+                self._apply_card_fill()
 
-    def _update_scroll_region(self):
-        """Update the scroll region of the canvas"""
-        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+    def _recenter(self):
+        """Centre the input card (max width 880 collapsed / 1040 expanded, as in the mockup)."""
+        width = self.root.winfo_width()
+        maxw = self._px(1040 if self._options_expanded else 880)
+        pad = max(self._px(20), (width - maxw) // 2)
+        if pad == self._card_padx:
+            return
+        self._card_padx = pad
+        for w in (self.input_card, self.results_placeholder):
+            if w.winfo_manager() == "pack":
+                w.pack_configure(padx=pad)
+
+    def _apply_card_fill(self):
+        # B-StartOptions: with no result the expanded card fills the window and there is no placeholder
+        if self.input_card.winfo_manager() != "pack":
+            return
+        has_result = bool(self.result or self.folder_result)
+        fill_window = self._options_expanded and not has_result
+        px = self._px
+        if fill_window:
+            # 28 above and below as in the mockup; on short windows the bottom gap goes first
+            self.input_card.configure(padding=(px(24), px(22)))
+            self.input_card.update_idletasks()
+            spare = self.root.winfo_height() - self.header_bar.winfo_reqheight() \
+                - self._status_frame.winfo_reqheight() - self.input_card.winfo_reqheight()
+            top = px(28) if spare >= px(28) else max(0, spare)
+            bottom = max(0, min(px(28), spare - top))
+            self.input_card.pack_configure(fill=tk.BOTH, expand=True, pady=(top, bottom))
+            self.results_area.pack_configure(expand=False)
+        elif self._options_expanded:
+            # result + expanded (not in the mockups): compact top gap so the results keep some room
+            self.input_card.pack_configure(fill=tk.X, expand=False, pady=(px(8), 0))
+            self.input_card.configure(padding=(px(24), px(16)))
+            self.results_area.pack_configure(expand=True)
+        else:
+            self.input_card.pack_configure(fill=tk.X, expand=False, pady=(px(40), 0))
+            self.input_card.configure(padding=px(24))
+            self.results_area.pack_configure(expand=True)
+
+    def _create_header_bar(self, parent):
+        px = self._px
+        self.header_bar = ttk.Frame(parent, style="HeaderBar.TFrame", padding=(px(20), px(10)))
+        self.header_bar.pack(side=tk.TOP, fill=tk.X)
+        self._title_label = ttk.Label(self.header_bar, text="Text Compare", style="Title.TLabel",
+                                      background=COLOR_SURFACE)
+        self._title_label.pack(side=tk.LEFT, padx=(0, px(16)))
+
+        self.mode_frame = ttk.Frame(self.header_bar, style="Surface.TFrame")
+        self.mode_frame.pack(side=tk.LEFT)
+        for text, value, pos in (("Two files", "files", "Left"), ("Two folders", "folders", "Mid"),
+                                 ("One folder \u00b7 pair by date", "one_folder", "Right")):
+            ttk.Radiobutton(self.mode_frame, text=text, value=value, variable=self.compare_mode,
+                            style=f"{pos}.Mode.Toolbutton", command=self._on_mode_change).pack(side=tk.LEFT)
+        self.single_folder_btn = ttk.Button(self.mode_frame, text="Select one folder and compare...",
+                                            command=self._pick_single_folder, padding=(px(14), px(6)))
+        self.single_folder_btn.pack(side=tk.LEFT, padx=(px(16), 0))
+
+        # collapsed bar: built here but packed only while the input card is collapsed (_collapse_input)
+        self.bar_files_var = tk.StringVar()
+        self.bar_enc_var = tk.StringVar()
+        self.bar_options_var = tk.StringVar()
+        self.collapsed_bar = ttk.Frame(self.header_bar, style="Surface.TFrame")
+        # buttons are packed first so long file names get clipped instead of the buttons
+        self.compare_again_btn = ttk.Button(self.collapsed_bar, text="Compare again", style="Accent.TButton",
+                                            command=self._compare_again, padding=(px(16), px(6)))
+        self.compare_again_btn.pack(side=tk.RIGHT)
+        self.change_btn = ttk.Button(self.collapsed_bar, text="Change files & options",
+                                     command=self._expand_input, padding=(px(12), px(6)))
+        self.change_btn.pack(side=tk.RIGHT, padx=(0, px(14)))
+        ttk.Label(self.collapsed_bar, text="|", style="Card.TLabel",
+                  foreground=COLOR_CONTROL_BORDER).pack(side=tk.LEFT, padx=(0, px(14)))
+        self._bar_files_label = ttk.Label(self.collapsed_bar, textvariable=self.bar_files_var,
+                                          style="Card.TLabel", font=FONT_MONO_SMALL)
+        self._bar_files_label.pack(side=tk.LEFT, padx=(0, px(14)))
+        self.bar_enc_label = tk.Label(self.collapsed_bar, textvariable=self.bar_enc_var, font=FONT_UI_SMALL,
+                                      background=COLOR_SURFACE, foreground=COLOR_MUTED, padx=0, borderwidth=0)
+        self.bar_enc_label.pack(side=tk.LEFT)
+        self._bar_enc_sep = tk.Label(self.collapsed_bar, text=" \u00b7 ", font=FONT_UI_SMALL,
+                                     background=COLOR_SURFACE, foreground=COLOR_MUTED, padx=0, borderwidth=0)
+        self._bar_enc_sep.pack(side=tk.LEFT)
+        ttk.Label(self.collapsed_bar, textvariable=self.bar_options_var, style="Muted.TLabel",
+                  background=COLOR_SURFACE).pack(side=tk.LEFT)
+
+    def _collapse_input(self):
+        # only called at the end of _on_compare_done / _on_folder_done (successful runs only)
+        self._input_collapsed = True
+        self.input_card.pack_forget()
+        self.mode_frame.pack_forget()
+        self.header_bar.configure(padding=(self._px(20), self._px(9)))
+        self._title_label.pack_configure(padx=(0, self._px(14)))
+        self._refresh_collapsed_bar()
+        self.collapsed_bar.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+    def _expand_input(self):
+        # path/option variables and the current result are left untouched
+        self._input_collapsed = False
+        self.collapsed_bar.pack_forget()
+        self.header_bar.configure(padding=(self._px(20), self._px(10)))
+        self._title_label.pack_configure(padx=(0, self._px(16)))
+        self.mode_frame.pack(side=tk.LEFT)
+        self.input_card.pack(side=tk.TOP, fill=tk.X, padx=self._card_padx or self._px(20),
+                             pady=(self._px(40), 0), before=self.results_area)
+        self._apply_card_fill()
+        self._card_padx = None
+        self._recenter()
+
+    def _refresh_collapsed_bar(self):
+        # decide by _last_run: after a folder run self.result may still hold an older file result
+        files, enc = "", ""
+        if self._last_run == "file" and self.result:
+            A, B, o = self.result["A"], self.result["B"], self.result["opts"]
+            files = f"{os.path.basename(o['old_path'])} \u2192 {os.path.basename(o['new_path'])}"
+            enc = f"{A.encoding} / {B.encoding}"
+        elif self._last_run == "folder" and self.folder_result:
+            fres = self.folder_result
+            dir_name = lambda key: os.path.basename(os.path.normpath(fres[key])) if fres.get(key) else ""  # noqa: E731
+            if fres.get("single"):
+                files = f"{dir_name('old_dir')} (pair by date)"
+            else:
+                files = f"{dir_name('old_dir')} \u2192 {dir_name('new_dir')}"
+        self.bar_files_var.set(files)
+        self.bar_enc_var.set(enc)
+        if enc:
+            self.bar_enc_label.pack(side=tk.LEFT, after=self._bar_files_label)
+            self._bar_enc_sep.pack(side=tk.LEFT, after=self.bar_enc_label)
+        else:
+            self.bar_enc_label.pack_forget()
+            self._bar_enc_sep.pack_forget()
+        self._refresh_options_summary()
+
+    def _compare_again(self):
+        # re-runs the normal Compare handler with the current values (fresh _snapshot_options);
+        # _start_comparison already ignores the call while busy, so runs never overlap
+        self._start_comparison()
+
+    def _create_options_bar(self, parent):
+        # toggle + badge + summary + Compare button; enable/disable and hint text come from _update_compare_state
+        px = self._px
+        self.options_summary_var = tk.StringVar(value="All options at default")
+        self.compare_hint_var = tk.StringVar(value="")
+        self.options_bar = ttk.Frame(parent, style="OptionsRule.TFrame", padding=(0, px(16), 0, 0))
+        self.options_bar.pack(fill=tk.X, pady=(px(18), 0))
+        self.compare_btn = ttk.Button(self.options_bar, text="Compare", style="Accent.TButton",
+                                      command=self._start_comparison, padding=(px(28), px(10)))
+        self.compare_btn.pack(side=tk.RIGHT, ipady=0)
+        self.options_toggle_btn = ttk.Button(self.options_bar, text="\u25b8 Options", style="Toggle.TButton",
+                                             command=self._toggle_options)
+        self.options_toggle_btn.pack(side=tk.LEFT, padx=(0, px(12)))
+        self.options_badge = ttk.Label(self.options_bar, text="0 active", style="Badge.TLabel")
+        self.options_badge.place(in_=self.options_toggle_btn, relx=1, x=-px(14), rely=.5, anchor="e")
+        self.options_badge.bind("<Button-1>", lambda e: self.options_toggle_btn.invoke())
+        self.options_summary_label = ttk.Label(self.options_bar, textvariable=self.options_summary_var,
+                                               style="Secondary.TLabel", background=COLOR_SURFACE)
+        self.options_summary_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.options_bar.bind(
+            "<Configure>", lambda e: self.options_summary_label.configure(wraplength=max(200, e.width - 420)))
+        self.compare_hint_label = ttk.Label(parent, textvariable=self.compare_hint_var, style="Muted.TLabel",
+                                            background=COLOR_SURFACE, anchor=tk.E)
+        self.compare_hint_label.pack(fill=tk.X, pady=(px(8), 0))
+
+    def _toggle_padding(self):
+        # the badge sits inside the toggle's right padding: badge width + 8 + toggle padding 14
+        px = self._px
+        badge_w = tkfont.Font(root=self.root, font=FONT_UI_SMALL).measure(self.options_badge.cget("text")) + 2 * px(7)
+        pad_y = px(7 if self._options_expanded else 8)
+        return (px(14), pad_y, px(14) + badge_w + px(8), pad_y)
+
+    def _path_row(self, parent, var, title):
+        # label row (field label + optional muted suffix) above an entry row (entry + Browse 8 apart)
+        px = self._px
+        row = ttk.Frame(parent, style="Surface.TFrame")
+        head = ttk.Frame(row, style="Surface.TFrame")
+        head.pack(fill=tk.X, pady=(0, px(6)))
+        label = ttk.Label(head, text="", style="FieldLabel.TLabel", background=COLOR_SURFACE)
+        label.pack(side=tk.LEFT)
+        suffix = ttk.Label(head, text="(old)", style="Card.TLabel", foreground=COLOR_MUTED, font=FONT_UI)
+        line = ttk.Frame(row, style="Surface.TFrame")
+        line.pack(fill=tk.X)
+        browse = ttk.Button(line, text="Browse\u2026", command=lambda: self._browse(var, title))
+        browse.pack(side=tk.RIGHT, padx=(px(8), 0))
+        entry = ttk.Entry(line, textvariable=var, style="Path.TEntry", font=FONT_MONO)
+        entry.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)  # stretches to the Browse height (flex stretch)
+        return row, label, suffix, entry, browse
 
     def _create_file_selection(self, parent):
-        file_frame = ttk.LabelFrame(parent, text="File Selection", padding="10")
-        file_frame.pack(fill=tk.X, pady=(0, 10))
+        self._paths_frame = ttk.Frame(parent, style="Surface.TFrame")
+        self._paths_frame.pack(fill=tk.X)
+        (self._old_row, self.old_label, self._old_suffix, self._old_entry,
+         self._old_browse) = self._path_row(self._paths_frame, self.old_file_path, "Select Original File")
+        (self._new_row, self.new_label, self._new_suffix, self._new_entry,
+         self._new_browse) = self._path_row(self._paths_frame, self.new_file_path, "Select New File")
+        # placeholder is an overlay label: the path variable itself is never written
+        self._new_placeholder = ttk.Label(self._new_row, text="Choose the new version of the file\u2026",
+                                          style="Card.TLabel", foreground=COLOR_MUTED, font=FONT_MONO)
+        self._new_placeholder.bind("<Button-1>", lambda e: self._new_entry.focus_set())
+        self._set_path_labels()
+        self._pack_path_rows()
 
-        # File extension selection
-        ext_frame = ttk.Frame(file_frame)
-        ext_frame.pack(fill=tk.X, pady=(0, 10))
-        ttk.Label(ext_frame, text="File Extension:").pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Combobox(
-            ext_frame, textvariable=self.file_extension,
-            values=[".*", ".txt", ".log", ".csv", ".json", ".xml", ".html", ".py", ".js", ".css", ".md", ".ini", ".cfg"],
-            width=10, state="normal",
-        ).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Label(ext_frame, text="(Use .* for all files)").pack(side=tk.LEFT)
-        ttk.Checkbutton(ext_frame, text="📁 Compare folders (files with the same name)",
-                        variable=self.folder_mode, command=self._on_folder_mode_toggle).pack(side=tk.LEFT, padx=(30, 0))
-        self._ext_frame = ext_frame
-        ttk.Button(ext_frame, text="📅 Select one folder (same file, different date)",
-                   command=self._pick_single_folder).pack(side=tk.LEFT, padx=(15, 0))
+    def _set_path_labels(self):
+        folder = self.folder_mode.get()
+        single = self._single_folder()
+        self.old_label.config(text=("Folder" if single else "Original folder") if folder else "Original file")
+        self.new_label.config(text="New folder" if folder else "New file")
+        if single:
+            self._old_suffix.pack_forget()
+        else:
+            self._old_suffix.pack(side=tk.LEFT, after=self.old_label)
 
-        self.scope_frame = ttk.Frame(file_frame)
-        ttk.Radiobutton(self.scope_frame, text="Two folders (same file name in both)", variable=self.folder_scope,
-                        value="two", command=self._update_folder_layout).pack(side=tk.LEFT, padx=(0, 15))
-        ttk.Radiobutton(self.scope_frame, text="One folder (same file name, different date)",
-                        variable=self.folder_scope, value="one",
-                        command=self._update_folder_layout).pack(side=tk.LEFT)
+    def _pack_path_rows(self):
+        # collapsed: rows stacked 18 apart; expanded: side by side, equal width, 16 apart
+        px = self._px
+        self._old_row.pack_forget()
+        self._new_row.pack_forget()
+        if self._options_expanded:
+            self._old_row.pack(side=tk.LEFT, fill=tk.X, expand=True)
+            if not self._single_folder():
+                self._new_row.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(px(16), 0), after=self._old_row)
+        else:
+            self._old_row.pack(side=tk.TOP, fill=tk.X)
+            if not self._single_folder():
+                self._new_row.pack(side=tk.TOP, fill=tk.X, pady=(px(18), 0), after=self._old_row)
+        self._refresh_path_placeholder()
 
-        # Original file selection
-        old_frame = ttk.Frame(file_frame)
-        old_frame.pack(fill=tk.X, pady=5)
-        self.old_label = ttk.Label(old_frame, text="Original File:")
-        self.old_label.pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Entry(old_frame, textvariable=self.old_file_path, width=60).pack(side=tk.LEFT, padx=(0, 5), fill=tk.X, expand=True)
-        ttk.Button(old_frame, text="Browse...", command=lambda: self._browse(self.old_file_path, "Select Original File")).pack(side=tk.LEFT)
+    def _refresh_path_placeholder(self):
+        show = not self.folder_mode.get() and not self.new_file_path.get()
+        if show:
+            x = self._px(9 if self._options_expanded else 10) + self._px(1)
+            self._new_placeholder.configure(font=FONT_MONO_SMALL if self._options_expanded else FONT_MONO)
+            self._new_placeholder.place(in_=self._new_entry, x=x, rely=.5, anchor="w")
+        else:
+            self._new_placeholder.place_forget()
 
-        # New file selection
-        new_frame = ttk.Frame(file_frame)
-        new_frame.pack(fill=tk.X, pady=5)
-        self.new_label = ttk.Label(new_frame, text="New File:")
-        self.new_label.pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Entry(new_frame, textvariable=self.new_file_path, width=60).pack(side=tk.LEFT, padx=(0, 5), fill=tk.X, expand=True)
-        ttk.Button(new_frame, text="Browse...", command=lambda: self._browse(self.new_file_path, "Select New File")).pack(side=tk.LEFT)
+    def _apply_input_layout(self):
+        """Switch the card between B-Start (collapsed options) and B-StartOptions (expanded)."""
+        px = self._px
+        exp = self._options_expanded
+        self.input_card.configure(padding=(px(24), px(22)) if exp else px(24))
+        entry_style, font, browse_pad = (("PathCompact.TEntry", FONT_MONO_SMALL, (12, 7)) if exp
+                                         else ("Path.TEntry", FONT_MONO, (16, 8)))
+        for e in (self._old_entry, self._new_entry):
+            e.configure(style=entry_style, font=font)
+        for b in (self._old_browse, self._new_browse):
+            b.configure(padding=(px(browse_pad[0]), px(browse_pad[1])))
+        self._pack_path_rows()
+        self.options_bar.configure(padding=(0, px(14 if exp else 16), 0, 0))
+        self.options_bar.pack_configure(pady=(px(16 if exp else 18), 0))
+        self.compare_btn.configure(padding=(px(28), px(9 if exp else 10)))
+        self.options_toggle_btn.configure(style="ToggleOn.TButton" if exp else "Toggle.TButton",
+                                          padding=self._toggle_padding())
+        self.options_badge.configure(style="On.Badge.TLabel" if exp else "Badge.TLabel")
+        if exp:
+            self.options_summary_label.pack_forget()
+        else:
+            self.options_summary_label.pack(side=tk.LEFT, fill=tk.X, expand=True, after=self.options_toggle_btn)
+        self._apply_card_fill()
+        self._card_padx = None
+        self._recenter()
 
     def _single_folder(self):
         return self.folder_mode.get() and self.folder_scope.get() == "one"
@@ -1285,19 +1974,25 @@ class TextComparisonApp:
         self._update_folder_layout()
 
     def _update_folder_layout(self):
-        folder = self.folder_mode.get()
-        single = self._single_folder()
-        old_row, new_row = self.old_label.master, self.new_label.master
-        if folder:
-            self.scope_frame.pack(fill=tk.X, pady=(0, 5), after=self._ext_frame)
+        self._set_path_labels()
+        self._pack_path_rows()
+        self._sync_mode_var()
+
+    def _on_mode_change(self):
+        mode = self.compare_mode.get()
+        folder = mode != "files"
+        scope = "one" if mode == "one_folder" else "two"
+        if folder != self.folder_mode.get():
+            self.folder_mode.set(folder)
+            self.folder_scope.set(scope)
+            self._on_folder_mode_toggle()  # clears both paths, then _update_folder_layout()
         else:
-            self.scope_frame.pack_forget()
-        self.old_label.config(text=("Folder:" if single else "Original Folder:") if folder else "Original File:")
-        self.new_label.config(text="New Folder:" if folder else "New File:")
-        if single:
-            new_row.pack_forget()
-        else:
-            new_row.pack(fill=tk.X, pady=5, after=old_row)
+            self.folder_scope.set(scope)  # switching two <-> one keeps the paths
+            self._update_folder_layout()
+
+    def _sync_mode_var(self):
+        self.compare_mode.set("files" if not self.folder_mode.get()
+                              else ("one_folder" if self.folder_scope.get() == "one" else "folders"))
 
     def _browse(self, var, title):
         if self.folder_mode.get():
@@ -1313,129 +2008,236 @@ class TextComparisonApp:
         if p:
             var.set(p)
 
+    def _section_label(self, parent, text):
+        return ttk.Label(parent, text=text, style="Section.TLabel", background=COLOR_SURFACE)
+
+    def _opt_row(self, parent, gap, indent=0):
+        # one inline row (label + control 8 apart) inside an options column
+        row = ttk.Frame(parent, style="Surface.TFrame")
+        row.pack(fill=tk.X, pady=(self._px(gap), 0), padx=(self._px(indent), 0))
+        return row
+
+    def _opt_label(self, parent, text, **kw):
+        lbl = ttk.Label(parent, text=text, style="Card.TLabel", **kw)
+        lbl.pack(side=tk.LEFT, padx=(0, self._px(8)))
+        return lbl
+
+    def _opt_check(self, parent, text, var, gap=9, **kw):
+        cb = ttk.Checkbutton(parent, text=text, variable=var, style="Card.TCheckbutton", **kw)
+        cb.pack(anchor=tk.W, pady=(self._px(gap), 0))
+        return cb
+
+    def _opt_radio(self, parent, text, var, value, **kw):
+        rb = ttk.Radiobutton(parent, text=text, variable=var, value=value, style="Card.TRadiobutton", **kw)
+        rb.pack(side=tk.LEFT, padx=(0, self._px(8)))
+        return rb
+
     def _create_options_section(self, parent):
-        options_frame = ttk.LabelFrame(parent, text="Comparison Options", padding="10")
-        options_frame.pack(fill=tk.X, pady=(0, 10))
+        px = self._px
+        self.filter_count_var = tk.StringVar(value="0 rule(s) configured")
+        self.filter_rules_var = tk.StringVar(value="")
+        # packed by _set_options_expanded; 3 equal columns + Encoding/Output row (B-StartOptions)
+        self.options_panel = ttk.Frame(parent, style="OptionsPanel.TFrame", padding=px(1))  # keeps the 1px border visible
+        panel = self.options_panel
+        for c in range(3):
+            panel.grid_columnconfigure(c, weight=1, uniform="optcols")
+        col_pad = (px(16), px(14))
+        delims = [",", ";", "\t", "|", " ", ":", "~"]
 
-        # Comparison options (existing)
-        comp_frame = ttk.Frame(options_frame)
-        comp_frame.pack(fill=tk.X, pady=(0, 5))
-        ttk.Checkbutton(comp_frame, text="Ignore whitespace", variable=self.ignore_whitespace).pack(side=tk.LEFT, padx=(0, 15))
-        ttk.Checkbutton(comp_frame, text="Ignore case", variable=self.ignore_case).pack(side=tk.LEFT, padx=(0, 15))
-        ttk.Checkbutton(comp_frame, text="Show line numbers", variable=self.show_line_numbers).pack(side=tk.LEFT, padx=(0, 15))
+        # ---- column 0: Compare + Columns ----
+        self._compare_group = ttk.Frame(panel, style="OptCol.TFrame", padding=col_pad)
+        self._compare_group.grid(row=0, column=0, sticky="nsew")
+        cg = self._compare_group
+        self._section_label(cg, "COMPARE").pack(anchor=tk.W)
+        for text, var in (("Ignore whitespace", self.ignore_whitespace), ("Ignore case", self.ignore_case),
+                          ("Show line numbers", self.show_line_numbers)):
+            self._opt_check(cg, text, var)
+        ctx_row = self._opt_row(cg, 9)
+        self._opt_label(ctx_row, "Context lines")
+        ttk.Spinbox(ctx_row, from_=0, to=10, textvariable=self.context_lines, width=4).pack(side=tk.LEFT)
+        ext_row = self._opt_row(cg, 9)
+        self._opt_label(ext_row, "File extension:")
+        ttk.Combobox(
+            ext_row, textvariable=self.file_extension,
+            values=[".*", ".txt", ".log", ".csv", ".json", ".xml", ".html", ".py", ".js", ".css", ".md", ".ini", ".cfg"],
+            width=6, state="normal",
+        ).pack(side=tk.LEFT, padx=(0, px(8)))
+        ttk.Label(ext_row, text="(Use .* for all files)", style="Muted.TLabel",
+                  background=COLOR_SURFACE).pack(side=tk.LEFT)
 
-        # Context lines and save options (existing)
-        context_frame = ttk.Frame(options_frame)
-        context_frame.pack(fill=tk.X, pady=5)
-        ttk.Label(context_frame, text="Context lines:").pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Spinbox(context_frame, from_=0, to=10, textvariable=self.context_lines, width=5).pack(side=tk.LEFT, padx=(0, 15))
-        ttk.Checkbutton(context_frame, text="Save diff to file", variable=self.save_diff).pack(side=tk.LEFT, padx=(0, 15))
-        ttk.Label(context_frame, text="Diff format:").pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Combobox(context_frame, textvariable=self.diff_format, values=["unified", "context", "html"],
-                     width=10, state="readonly").pack(side=tk.LEFT)
+        self._section_label(cg, "COLUMNS").pack(anchor=tk.W, pady=(px(9 + 8), 0))
+        self._opt_check(cg, "Show changed columns", self.detect_columns)
+        col_row = self._opt_row(cg, 9, indent=24)
+        self._opt_label(col_row, "Delimiter")
+        ttk.Combobox(col_row, textvariable=self.column_delimiter, values=delims, width=6,
+                     state="normal").pack(side=tk.LEFT)
 
-        list_frame = ttk.Frame(options_frame)
-        list_frame.pack(fill=tk.X, pady=5)
-        ttk.Checkbutton(list_frame, text="📋 Detect changed columns in difference list / Excel, delimiter:",
-                        variable=self.detect_columns).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Combobox(list_frame, textvariable=self.column_delimiter,
-                     values=[",", ";", "\t", "|", " ", ":", "~"], width=5, state="normal").pack(side=tk.LEFT)
+        # ---- column 1: Sort ----
+        sort_group = ttk.Frame(panel, style="OptCol.TFrame", padding=col_pad)
+        sort_group.grid(row=0, column=1, sticky="nsew")
+        self._section_label(sort_group, "SORT BEFORE COMPARE").pack(anchor=tk.W)
+        self._opt_check(sort_group, "Enable sorting", self.enable_sorting, command=self._on_sorting_toggle)
+        self.sort_options_frame = ttk.Frame(sort_group, style="Surface.TFrame")
+        self.sort_options_frame.pack(fill=tk.X, padx=(px(24), 0))
+        sf = self.sort_options_frame
+        labels = {"line": "Line", "number": "Number", "alphabetical": "Alphabetical", "column": "Column"}
+        values = {v: k for k, v in labels.items()}
+        self._sort_mode_display = tk.StringVar(value=labels.get(self.sort_mode.get(), self.sort_mode.get()))
+        self.sort_mode.trace_add("write", lambda *_: self._sort_mode_display.set(
+            labels.get(self.sort_mode.get(), self.sort_mode.get())))
+        mode_row = self._opt_row(sf, 9)
+        self._opt_label(mode_row, "Sort by")
+        mode_cb = ttk.Combobox(mode_row, textvariable=self._sort_mode_display, values=list(labels.values()),
+                               width=11, state="readonly")
+        mode_cb.pack(side=tk.LEFT)
+        mode_cb.bind("<<ComboboxSelected>>",
+                     lambda e: self.sort_mode.set(values.get(self._sort_mode_display.get(), "line")))
+        col_no_row = self._opt_row(sf, 7)
+        self._opt_label(col_no_row, "Column no.")
+        ttk.Spinbox(col_no_row, from_=1, to=50, textvariable=self.sort_column, width=4).pack(side=tk.LEFT)
+        sort_delim_row = self._opt_row(sf, 7)
+        self._opt_label(sort_delim_row, "Delimiter")
+        ttk.Combobox(sort_delim_row, textvariable=self.sort_delimiter, values=[",", ";", "\t", "|", " "],
+                     width=6, state="normal").pack(side=tk.LEFT)
+        order_row = self._opt_row(sf, 7)
+        self._opt_radio(order_row, "Ascending", self.sort_order, "asc")
+        self._opt_radio(order_row, "Descending", self.sort_order, "desc")
 
-        # Create horizontal container for sorting and filtering
-        processing_container = ttk.Frame(options_frame)
-        processing_container.pack(fill=tk.X, pady=(10, 0))
-
-        # Sorting options section (LEFT SIDE)
-        sorting_frame = ttk.LabelFrame(processing_container, text="📊 Sorting Options (Pre-process)", padding="5")
-        sorting_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 5))
-        ttk.Checkbutton(sorting_frame, text="🔢 Enable sorting before comparison",
-                        variable=self.enable_sorting, command=self._on_sorting_toggle).pack(anchor=tk.W, pady=(0, 5))
-
-        # Sorting options (initially disabled)
-        self.sort_options_frame = ttk.Frame(sorting_frame)
-        self.sort_options_frame.pack(fill=tk.X, pady=(5, 0))
-
-        # Sort mode selection
-        sort_mode_frame = ttk.Frame(self.sort_options_frame)
-        sort_mode_frame.pack(fill=tk.X, pady=(0, 5))
-        ttk.Label(sort_mode_frame, text="Sort by:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 10))
-        for text, val in (("📄 Line", "line"), ("🔢 Number", "number"), ("🔤 Alpha", "alphabetical"), ("📋 Column", "column")):
-            ttk.Radiobutton(sort_mode_frame, text=text, variable=self.sort_mode, value=val).pack(side=tk.LEFT, padx=(0, 5))
-
-        # Sort details
-        sort_detail_frame = ttk.Frame(self.sort_options_frame)
-        sort_detail_frame.pack(fill=tk.X, pady=(5, 0))
-        ttk.Label(sort_detail_frame, text="Order:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Radiobutton(sort_detail_frame, text="⬆️ Asc", variable=self.sort_order, value="asc").pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Radiobutton(sort_detail_frame, text="⬇️ Desc", variable=self.sort_order, value="desc").pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Label(sort_detail_frame, text="Col:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 2))
-        ttk.Spinbox(sort_detail_frame, from_=1, to=50, textvariable=self.sort_column, width=4).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Label(sort_detail_frame, text="Del:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 2))
-        ttk.Combobox(sort_detail_frame, textvariable=self.sort_delimiter, values=[",", ";", "\t", "|", " "],
-                     width=4, state="normal").pack(side=tk.LEFT)
-
-        # NEW: Filtering options section (RIGHT SIDE)
-        filtering_frame = ttk.LabelFrame(processing_container, text="🔍 Filtering Options (Pre-process)", padding="5")
-        filtering_frame.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=(5, 0))
-        ttk.Checkbutton(filtering_frame, text="🎯 Enable filtering before comparison",
-                        variable=self.enable_filtering, command=self._on_filtering_toggle).pack(anchor=tk.W, pady=(0, 5))
-
-        # Filtering options (initially disabled)
-        self.filter_options_frame = ttk.Frame(filtering_frame)
-        self.filter_options_frame.pack(fill=tk.X, pady=(5, 0))
-
-        # Filter mode selection
-        filter_mode_frame = ttk.Frame(self.filter_options_frame)
-        filter_mode_frame.pack(fill=tk.X, pady=(0, 5))
-        ttk.Label(filter_mode_frame, text="Filter by:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 5))
-        for text, val in (("📋 Column", "column"), ("📄 Contains", "line_contains"), ("🔗 Regex", "regex")):
-            ttk.Radiobutton(filter_mode_frame, text=text, variable=self.filter_mode, value=val).pack(side=tk.LEFT, padx=(0, 5))
-
-        # Filter configuration frame
-        filter_config_frame = ttk.Frame(self.filter_options_frame)
-        filter_config_frame.pack(fill=tk.X, pady=(5, 0))
-
-        # Multiple filters option
-        multi_filter_frame = ttk.Frame(filter_config_frame)
-        multi_filter_frame.pack(fill=tk.X, pady=(0, 3))
-        ttk.Checkbutton(multi_filter_frame, text="🔀 Multiple filters",
-                        variable=self.enable_multiple_filters).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Label(multi_filter_frame, text="Match:", font=("Arial", 8, "bold")).pack(side=tk.LEFT, padx=(0, 2))
-        ttk.Radiobutton(multi_filter_frame, text="All", variable=self.filter_match_mode, value="all").pack(side=tk.LEFT, padx=(0, 3))
-        ttk.Radiobutton(multi_filter_frame, text="Any", variable=self.filter_match_mode, value="any").pack(side=tk.LEFT)
-
-        # Delimiter for column filtering
-        delimiter_frame = ttk.Frame(filter_config_frame)
-        delimiter_frame.pack(fill=tk.X, pady=(0, 3))
-        ttk.Label(delimiter_frame, text="Delimiter:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Combobox(delimiter_frame, textvariable=self.filter_delimiter,
-                     values=[",", ";", "\t", "|", " ", ":", "~"], width=8, state="normal").pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Button(delimiter_frame, text="⚙️ Configure Filters", command=self._show_filter_config_dialog).pack(side=tk.LEFT)
+        # ---- column 2: Filter ----
+        filter_group = ttk.Frame(panel, style="Surface.TFrame", padding=col_pad)
+        filter_group.grid(row=0, column=2, sticky="nsew")
+        self._section_label(filter_group, "FILTER BEFORE COMPARE").pack(anchor=tk.W)
+        self._opt_check(filter_group, "Enable filtering", self.enable_filtering, command=self._on_filtering_toggle)
+        self.filter_options_frame = ttk.Frame(filter_group, style="Surface.TFrame")
+        self.filter_options_frame.pack(fill=tk.X, padx=(px(24), 0))
+        ff = self.filter_options_frame
+        self._filter_rules_label = ttk.Frame(ff, style="Surface.TFrame")  # one Mono 9 label per rule, 5 apart
+        self._filter_count_label = ttk.Label(ff, textvariable=self.filter_count_var, style="Card.TLabel",
+                                             font=FONT_UI_SMALL)
+        self._filter_rules_anchor = ttk.Frame(ff, style="Surface.TFrame", height=1)
+        self._filter_rules_anchor.pack(fill=tk.X)
+        mode_row = self._opt_row(ff, 5)
+        self._opt_label(mode_row, "Filter by:")
+        for text, val in (("Column", "column"), ("Contains", "line_contains"), ("Regex", "regex")):
+            self._opt_radio(mode_row, text, self.filter_mode, val).pack_configure(padx=(0, px(4)))
+        multi_row = self._opt_row(ff, 5)
+        ttk.Checkbutton(multi_row, text="Multiple filters", variable=self.enable_multiple_filters,
+                        style="Card.TCheckbutton").pack(side=tk.LEFT)
+        match_row = self._opt_row(ff, 5 + 3)
+        self._opt_label(match_row, "Match")
+        self._opt_radio(match_row, "All", self.filter_match_mode, "all")
+        self._opt_radio(match_row, "Any", self.filter_match_mode, "any")
+        filter_delim_row = self._opt_row(ff, 5)
+        self._opt_label(filter_delim_row, "Delimiter")
+        ttk.Combobox(filter_delim_row, textvariable=self.filter_delimiter, values=delims, width=6,
+                     state="normal").pack(side=tk.LEFT)
+        ttk.Button(ff, text="Configure filters\u2026", command=self._show_filter_config_dialog,
+                   padding=(px(12), px(5))).pack(anchor=tk.W, pady=(px(5 + 3), 0))
 
         self._set_enabled(self.sort_options_frame, False)
         self._set_enabled(self.filter_options_frame, False)
 
-        # Encoding options section
-        encoding_frame = ttk.LabelFrame(options_frame, text="File Encoding Options", padding="5")
-        encoding_frame.pack(fill=tk.X, pady=(10, 0))
-        # Encoding mode selection
-        mode_frame = ttk.Frame(encoding_frame)
-        mode_frame.pack(fill=tk.X, pady=(0, 5))
-        ttk.Label(mode_frame, text="Encoding Mode:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 10))
-        for text, val in (("🔍 Auto-detect", "auto"), ("📝 Same for both files", "same"), ("⚙️ Separate encodings", "separate")):
-            ttk.Radiobutton(mode_frame, text=text, variable=self.encoding_mode, value=val,
-                            command=self._create_encoding_widgets).pack(side=tk.LEFT, padx=(0, 10))
-        # Encoding selection widgets
-        self.encoding_widgets_frame = ttk.Frame(encoding_frame)
-        self.encoding_widgets_frame.pack(fill=tk.X, pady=(5, 0))
+        # ---- bottom row: Encoding + Output inline, 28 apart ----
+        bottom = ttk.Frame(panel, style="OptBottom.TFrame", padding=(px(16), px(12)))
+        bottom.grid(row=1, column=0, columnspan=3, sticky="ew")
+        enc_group = ttk.Frame(bottom, style="Surface.TFrame")
+        enc_group.pack(side=tk.LEFT)
+        self._section_label(enc_group, "ENCODING").pack(side=tk.LEFT, padx=(0, px(8)))
+        for text, val in (("Auto-detect", "auto"), ("Same for both", "same"), ("Separate per file", "separate")):
+            self._opt_radio(enc_group, text, self.encoding_mode, val, command=self._create_encoding_widgets)
+        self.encoding_widgets_frame = ttk.Frame(enc_group, style="Surface.TFrame")
+        self.encoding_widgets_frame.pack(side=tk.LEFT)
         self._create_encoding_widgets()
+
+        out_group = ttk.Frame(bottom, style="Surface.TFrame")
+        out_group.pack(side=tk.LEFT, padx=(px(28 - 8), 0))
+        self._section_label(out_group, "OUTPUT").pack(side=tk.LEFT, padx=(0, px(8)))
+        ttk.Checkbutton(out_group, text="Save diff to file", variable=self.save_diff,
+                        style="Card.TCheckbutton").pack(side=tk.LEFT, padx=(0, px(8)))
+        ttk.Combobox(out_group, textvariable=self.diff_format, values=["unified", "context", "html"],
+                     width=8, state="readonly").pack(side=tk.LEFT)
+
+    @staticmethod
+    def _rule_text(c):
+        kind = c.get("type", "")
+        pat, cond, val = c.get("column_pattern", ""), c.get("condition", ""), c.get("value", "")
+        if kind == "column":
+            return f"Column {pat} {cond} {val}"
+        if kind == "line_contains":
+            return f"Line {cond} {val}"
+        if kind == "regex":
+            return f"Regex {pat}"
+        return str(kind)
+
+    def _refresh_filter_rules(self):
+        # rule list in Mono 9 (B-StartOptions); the count label is shown only when there are no rules
+        lines = [self._rule_text(c) for c in self.filter_configs[:5]]
+        if len(self.filter_configs) > 5:
+            lines.append(f"\u2026 {len(self.filter_configs) - 5} more")
+        self.filter_rules_var.set("\n".join(lines))
+        for w in self._filter_rules_label.winfo_children():
+            w.destroy()
+        enabled = self.enable_filtering.get()
+        for n, text in enumerate(lines):
+            ttk.Label(self._filter_rules_label, text=text, style="Card.TLabel", font=FONT_MONO_SMALL,
+                      foreground=COLOR_TEXT if enabled else COLOR_DISABLED).pack(
+                anchor=tk.W, pady=(self._px(5) if n else 0, 0))
+        shown, hidden = ((self._filter_rules_label, self._filter_count_label) if lines
+                         else (self._filter_count_label, self._filter_rules_label))
+        hidden.pack_forget()
+        shown.pack(anchor=tk.W, pady=(self._px(5), 0), after=self._filter_rules_anchor)
+
+    def _toggle_options(self):
+        self._set_options_expanded(not self._options_expanded)
+
+    def _set_options_expanded(self, expanded):
+        self._options_expanded = bool(expanded)
+        if self._options_expanded:
+            after = self.compare_hint_label if self.compare_hint_label.winfo_manager() else self.options_bar
+            self.options_panel.pack(fill=tk.X, pady=(self._px(16), 0), after=after)
+        else:
+            self.options_panel.pack_forget()
+        self._refresh_options_summary()
+        self._apply_input_layout()
+        self._refresh_results_view()
+
+    def _options_state(self):
+        try:
+            return dict(self._snapshot_options(), ext=self.file_extension.get(),
+                        show_nums=self.show_line_numbers.get(), save_diff=self.save_diff.get(),
+                        diff_format=self.diff_format.get())
+        except (tk.TclError, ValueError):
+            return None  # a Spinbox is mid-edit (e.g. empty); keep the previous summary
+
+    def _refresh_options_summary(self):
+        self.filter_count_var.set(f"{len(self.filter_configs)} rule(s) configured")
+        self._refresh_filter_rules()
+        arrow = "\u25be" if self._options_expanded else "\u25b8"
+        self.options_toggle_btn.configure(text=f"{arrow} Options")  # arrow follows the state even mid-edit
+        state = self._options_state()
+        if state is None:
+            return
+        n, parts = summarize_options(state)
+        self.options_badge.configure(text=f"{n} active")
+        self.options_toggle_btn.configure(padding=self._toggle_padding())
+        self.options_summary_var.set(" \u00b7 ".join(parts) if parts else "All options at default")
+        self.bar_options_var.set(f"Options: {n} active")
+
+    def _register_options_traces(self):
+        for var in (self.file_extension, self.ignore_whitespace, self.ignore_case, self.show_line_numbers,
+                    self.context_lines, self.save_diff, self.diff_format, self.detect_columns,
+                    self.column_delimiter, self.enable_sorting, self.sort_mode, self.sort_order,
+                    self.sort_column, self.sort_delimiter, self.enable_filtering, self.filter_delimiter,
+                    self.filter_match_mode, self.encoding_mode, self.old_file_encoding,
+                    self.new_file_encoding, self.both_files_encoding):
+            var.trace_add("write", lambda *_: self._refresh_options_summary())
 
     def _set_enabled(self, container, enabled):
         for w in container.winfo_children():
             if isinstance(w, (ttk.Frame, ttk.LabelFrame)):
                 self._set_enabled(w, enabled)
             elif isinstance(w, ttk.Label):
-                w.configure(foreground="#000000" if enabled else "#999999")
+                w.configure(foreground=COLOR_TEXT if enabled else COLOR_DISABLED)
             elif isinstance(w, (ttk.Radiobutton, ttk.Checkbutton, ttk.Button, ttk.Spinbox, ttk.Combobox)):
                 w.state(["!disabled"] if enabled else ["disabled"])
 
@@ -1452,85 +2254,115 @@ class TextComparisonApp:
                    "ascii", "utf-16", "utf-32", "cp437", "cp850", "iso-8859-15"]
         mode = self.encoding_mode.get()
         if mode == "auto":
-            ttk.Label(self.encoding_widgets_frame,
-                      text="ℹ️ Encoding is detected automatically (utf-8 / utf-8-sig, cp874 (Thai), cp1252, latin-1, UTF-16/32 by BOM)",
-                      foreground="#666666").pack(anchor=tk.W)
-        elif mode == "same":
-            f = ttk.Frame(self.encoding_widgets_frame)
-            f.pack(fill=tk.X)
-            ttk.Label(f, text="📄 Encoding for both files:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 5))
-            ttk.Combobox(f, textvariable=self.both_files_encoding, values=options, width=15, state="normal").pack(side=tk.LEFT)
-        else:
-            for label, var in (("📄 Original file encoding:", self.old_file_encoding),
-                               ("📄 New file encoding:", self.new_file_encoding)):
-                f = ttk.Frame(self.encoding_widgets_frame)
-                f.pack(fill=tk.X, pady=(0, 3))
-                ttk.Label(f, text=label, font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 5))
-                ttk.Combobox(f, textvariable=var, values=options, width=15, state="normal").pack(side=tk.LEFT)
+            return  # B-StartOptions shows only the radio row for auto-detect
+        pairs = ([("Encoding for both files:", self.both_files_encoding)] if mode == "same" else
+                 [("Original file encoding:", self.old_file_encoding),
+                  ("New file encoding:", self.new_file_encoding)])
+        for label, var in pairs:
+            f = ttk.Frame(self.encoding_widgets_frame, style="Surface.TFrame")
+            f.pack(side=tk.LEFT, padx=(self._px(8), 0))
+            self._opt_label(f, label)
+            ttk.Combobox(f, textvariable=var, values=options, width=10, state="normal").pack(side=tk.LEFT)
 
     def _show_filter_config_dialog(self):
         """Show filter configuration dialog"""
         dialog = FilterConfigDialog(self.root, self)
         self.root.wait_window(dialog.dialog)
+        try:
+            if not self.root.winfo_exists():
+                return
+        except tk.TclError:
+            return  # main window closed while the dialog was open
+        self._refresh_options_summary()
 
-    def _create_action_buttons(self, parent):
-        button_frame = ttk.Frame(parent)
-        button_frame.pack(fill=tk.X, pady=(0, 10))
-        left = ttk.Frame(button_frame)
-        left.pack(side=tk.LEFT)
+    def _tab_frame(self, text):
+        frame = ttk.Frame(self.notebook, style="Surface.TFrame")
+        self.notebook.add(frame, text=text)
+        return frame
 
-        self.compare_btn = ttk.Button(left, text="🔍 Compare Files", command=self._start_comparison)
-        self.compare_btn.pack(side=tk.LEFT, padx=(0, 10))
-        self.cancel_btn = ttk.Button(left, text="⏹ Cancel", command=self._cancel_task, state="disabled")
-        self.cancel_btn.pack(side=tk.LEFT, padx=(0, 10))
-        self.export_btn = ttk.Button(left, text="📤 Export Differences to Excel",
-                                     command=self._export_excel, state="disabled")
-        self.export_btn.pack(side=tk.LEFT, padx=(0, 10))
-        self.folder_btn = ttk.Button(left, text="📂 Folder Results", command=self._show_folder_results,
-                                    state="disabled")
-        self.folder_btn.pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Button(left, text="🗑️ Clear Results", command=self._clear_results).pack(side=tk.LEFT, padx=(0, 10))
+    def _tab_toolbar(self, parent):
+        bar = ttk.Frame(parent, style="TabBar.TFrame", padding=(self._px(10), self._px(8)))
+        bar.pack(fill=tk.X)
+        return bar
 
-        ttk.Separator(parent, orient="horizontal").pack(fill=tk.X, pady=(0, 10))
+    def _tab_button(self, parent, text, command, side=tk.LEFT, **kw):
+        btn = ttk.Button(parent, text=text, command=command, padding=(self._px(12), self._px(5)), **kw)
+        btn.pack(side=side, padx=(0, self._px(8)) if side == tk.LEFT else (self._px(8), 0))
+        return btn
+
+    def _text_opts(self):
+        # Text widgets inside the white tab client: no border, 10/8 inner padding
+        return dict(borderwidth=0, highlightthickness=0, padx=self._px(10), pady=self._px(8),
+                    background=COLOR_SURFACE, foreground=COLOR_TEXT)
 
     def _create_results_section(self, parent):
-        results_frame = ttk.LabelFrame(parent, text="Comparison Results", padding="10")
-        results_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
-        # Create notebook for different views
-        self.notebook = ttk.Notebook(results_frame)
-        self.notebook.pack(fill=tk.BOTH, expand=True)
+        # results bar (shown only when there is a result), placeholder, and the 6-tab notebook
+        px = self._px
+        self.results_bar = ttk.Frame(parent, style="ResultsBar.TFrame", padding=(px(20), px(8)))
+        self.res_total_var = tk.StringVar(value="")
+        self.res_changed_var = tk.StringVar(value="")
+        self.res_removed_var = tk.StringVar(value="")
+        self.res_added_var = tk.StringVar(value="")
+        self.res_time_var = tk.StringVar(value="")
+        self.header_note_var = tk.StringVar(value="")
+        rb = self.results_bar
+        # D5 buttons are packed RIGHT first so the counters are clipped before the buttons
+        self.export_btn = ttk.Button(rb, text="Export Differences to Excel", style="Outline.TButton",
+                                     command=self._export_excel, state="disabled", padding=(px(12), px(5)))
+        self.export_btn.pack(side=tk.RIGHT, padx=(px(8), 0))
+        self.folder_btn = ttk.Button(rb, text="Folder Results", command=self._show_folder_results,
+                                     state="disabled", padding=(px(12), px(5)))
+        self.folder_btn.pack(side=tk.RIGHT, padx=(px(8), 0))
+        ttk.Button(rb, text="Clear Results", command=self._clear_results,
+                   padding=(px(12), px(5))).pack(side=tk.RIGHT, padx=(px(8), 0))
+        ttk.Label(rb, textvariable=self.header_note_var, style="Warn.TLabel",
+                  background=COLOR_SURFACE).pack(side=tk.RIGHT, padx=(px(18), px(10)))
+        ttk.Label(rb, textvariable=self.res_total_var, style="Total.TLabel",
+                  background=COLOR_SURFACE).pack(side=tk.LEFT, padx=(0, px(18)))
+        for var, style in ((self.res_changed_var, "Changed.TLabel"), (self.res_removed_var, "Removed.TLabel"),
+                           (self.res_added_var, "Added.TLabel")):
+            ttk.Label(rb, textvariable=var, style=style, background=COLOR_SURFACE).pack(side=tk.LEFT, padx=(0, px(18)))
+        ttk.Label(rb, textvariable=self.res_time_var, style="Muted.TLabel",
+                  background=COLOR_SURFACE).pack(side=tk.LEFT)
 
-        # Summary tab
-        summary_frame = ttk.Frame(self.notebook)
-        self.notebook.add(summary_frame, text="📊 Summary")
-        self.summary_text = tk.Text(summary_frame, height=14, wrap=tk.WORD)
+        # dashed placeholder: image rebuilt (debounced) at the allocated size, no Canvas, no 9-slice
+        self.results_placeholder = ttk.Label(parent, text="", style="Placeholder.TLabel", compound="center",
+                                             justify=tk.CENTER)
+        self.results_placeholder.bind("<Configure>", self._schedule_placeholder_image)
+
+        self.notebook = ttk.Notebook(parent, padding=px(1))  # tab panes inset 1px so the client border shows
+
+        # Summary tab (encoding info sits on top of it once a result exists)
+        summary_frame = self._tab_frame("Summary")
+        self.summary_text = tk.Text(summary_frame, height=5, wrap=tk.WORD, **self._text_opts())
         s = ttk.Scrollbar(summary_frame, orient=tk.VERTICAL, command=self.summary_text.yview)
         self.summary_text.configure(yscrollcommand=s.set)
         self.summary_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         s.pack(side=tk.RIGHT, fill=tk.Y)
+        self._create_encoding_info_section(summary_frame)
 
-        diff_frame = ttk.Frame(self.notebook)
-        self.notebook.add(diff_frame, text="📋 Differences")
-        tb = ttk.Frame(diff_frame)
-        tb.pack(fill=tk.X, pady=(0, 5))
-        ttk.Button(tb, text="📤 Export to Excel", command=self._export_excel).pack(side=tk.LEFT, padx=(0, 10))
+        diff_frame = self._tab_frame("Differences")
+        tb = self._tab_toolbar(diff_frame)
+        self.export_tab_btn = self._tab_button(tb, "Export to Excel", self._export_excel, style="Outline.TButton",
+                                               state="disabled")
         self.diff_count_var = tk.StringVar(value="")
-        ttk.Label(tb, textvariable=self.diff_count_var).pack(side=tk.LEFT)
-        self.header_note_var = tk.StringVar(value="")
-        ttk.Label(tb, textvariable=self.header_note_var, foreground="#C00000").pack(side=tk.LEFT, padx=(15, 0))
+        ttk.Label(tb, textvariable=self.diff_count_var, style="Secondary.TLabel",
+                  background=COLOR_SURFACE).pack(side=tk.LEFT)
 
-        tree_frame = ttk.Frame(diff_frame)
+        tree_frame = ttk.Frame(diff_frame, style="Surface.TFrame")
         tree_frame.pack(fill=tk.BOTH, expand=True)
         cols = ("no", "type", "old_line", "new_line", "col", "old", "new", "desc")
-        self.diff_tree = ttk.Treeview(tree_frame, columns=cols, show="headings", height=16)
+        self.diff_tree = ttk.Treeview(tree_frame, columns=cols, show="headings", height=5)
         for c, title, w in (("no", "#", 60), ("type", "Type", 70), ("old_line", "Old line", 70),
                             ("new_line", "New line", 70), ("col", "Column", 150), ("old", "Old value", 280),
                             ("new", "New value", 280), ("desc", "Description", 520)):
-            self.diff_tree.heading(c, text=title)
-            self.diff_tree.column(c, width=w, minwidth=50, stretch=False)
-        self.diff_tree.tag_configure("Added", background="#E6FFE6")
-        self.diff_tree.tag_configure("Removed", background="#FFE6E6")
-        self.diff_tree.tag_configure("Changed", background="#FEF9E7")
+            self.diff_tree.heading(c, text=title, anchor=tk.W)
+            self.diff_tree.column(c, width=w, minwidth=50, stretch=False, anchor=tk.W)
+        self._tree_width = None
+        self.diff_tree.bind("<Configure>", self._fit_tree_columns)
+        self.diff_tree.tag_configure("Added", background=COLOR_ADDED_BG, foreground=COLOR_TEXT)
+        self.diff_tree.tag_configure("Removed", background=COLOR_REMOVED_BG, foreground=COLOR_TEXT)
+        self.diff_tree.tag_configure("Changed", background=COLOR_CHANGED_BG, foreground=COLOR_TEXT)
         ty = ttk.Scrollbar(tree_frame, orient=tk.VERTICAL, command=self.diff_tree.yview)
         tx = ttk.Scrollbar(tree_frame, orient=tk.HORIZONTAL, command=self.diff_tree.xview)
         self.diff_tree.configure(yscrollcommand=ty.set, xscrollcommand=tx.set)
@@ -1541,15 +2373,13 @@ class TextComparisonApp:
         tree_frame.grid_columnconfigure(0, weight=1)
 
         # Unified diff tab with character-level highlighting
-        unified_frame = ttk.Frame(self.notebook)
-        self.notebook.add(unified_frame, text="📝 Unified Diff")
-        ut = ttk.Frame(unified_frame)
-        ut.pack(fill=tk.X, pady=(0, 5))
-        ttk.Button(ut, text="📋 Copy to Clipboard", command=self._copy_unified_diff).pack(side=tk.LEFT, padx=(0, 10))
-        ttk.Button(ut, text="🔍 Find", command=self._show_find_dialog).pack(side=tk.LEFT)
-        utf = ttk.Frame(unified_frame)
+        unified_frame = self._tab_frame("Unified diff")
+        ut = self._tab_toolbar(unified_frame)
+        self._tab_button(ut, "Copy to Clipboard", self._copy_unified_diff)
+        self._tab_button(ut, "Find", self._show_find_dialog)
+        utf = ttk.Frame(unified_frame, style="Surface.TFrame")
         utf.pack(fill=tk.BOTH, expand=True)
-        self.unified_text = tk.Text(utf, font=("Consolas", 10), wrap=tk.NONE, background="#FAFAFA")
+        self.unified_text = tk.Text(utf, font=FONT_MONO, wrap=tk.NONE, height=5, **self._text_opts())
         uy = ttk.Scrollbar(utf, orient=tk.VERTICAL, command=self.unified_text.yview)
         ux = ttk.Scrollbar(utf, orient=tk.HORIZONTAL, command=self.unified_text.xview)
         self.unified_text.configure(yscrollcommand=uy.set, xscrollcommand=ux.set)
@@ -1559,18 +2389,16 @@ class TextComparisonApp:
         utf.grid_rowconfigure(0, weight=1)
         utf.grid_columnconfigure(0, weight=1)
 
-        sbs_frame = ttk.Frame(self.notebook)
-        self.notebook.add(sbs_frame, text="🔄 Side by Side")
-        sbt = ttk.Frame(sbs_frame)
-        sbt.pack(fill=tk.X, pady=(0, 5))
-        ttk.Button(sbt, text="⏭️ Next Difference", command=self._goto_next_diff).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(sbt, text="⏮️ Previous Difference", command=self._goto_prev_diff).pack(side=tk.LEFT)
-        content = ttk.Frame(sbs_frame)
+        sbs_frame = self._tab_frame("Side by side")
+        sbt = self._tab_toolbar(sbs_frame)
+        self._tab_button(sbt, "Next Difference", self._goto_next_diff)
+        self._tab_button(sbt, "Previous Difference", self._goto_prev_diff)
+        content = ttk.Frame(sbs_frame, style="Surface.TFrame", padding=(px(10), px(8)))
         content.pack(fill=tk.BOTH, expand=True)
 
-        left_frame = ttk.LabelFrame(content, text="📄 Original File")
+        left_frame = ttk.LabelFrame(content, text="Original File", style="Surface.TLabelframe")
         left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 2))
-        self.left_text = tk.Text(left_frame, font=("Consolas", 10), wrap=tk.NONE, background="#FFFFFF")
+        self.left_text = tk.Text(left_frame, font=FONT_MONO, wrap=tk.NONE, width=20, height=5, **self._text_opts())
         self.left_sy = ttk.Scrollbar(left_frame, orient=tk.VERTICAL, command=self._scroll_both)
         lx = ttk.Scrollbar(left_frame, orient=tk.HORIZONTAL, command=self._scroll_both_x)
         self.left_text.configure(
@@ -1582,9 +2410,9 @@ class TextComparisonApp:
         left_frame.grid_rowconfigure(0, weight=1)
         left_frame.grid_columnconfigure(0, weight=1)
 
-        right_frame = ttk.LabelFrame(content, text="📄 New File")
+        right_frame = ttk.LabelFrame(content, text="New File", style="Surface.TLabelframe")
         right_frame.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=(2, 0))
-        self.right_text = tk.Text(right_frame, font=("Consolas", 10), wrap=tk.NONE, background="#FFFFFF")
+        self.right_text = tk.Text(right_frame, font=FONT_MONO, wrap=tk.NONE, width=20, height=5, **self._text_opts())
         self.right_sy = ttk.Scrollbar(right_frame, orient=tk.VERTICAL, command=self._scroll_both)
         rx = ttk.Scrollbar(right_frame, orient=tk.HORIZONTAL, command=self._scroll_both_x)
         self.right_text.configure(
@@ -1599,19 +2427,99 @@ class TextComparisonApp:
         right_frame.grid_rowconfigure(0, weight=1)
         right_frame.grid_columnconfigure(0, weight=1)
 
-        char_frame = ttk.Frame(self.notebook)
-        self.notebook.add(char_frame, text="🔤 Character Changes")
-        ct = ttk.Frame(char_frame)
-        ct.pack(fill=tk.X, pady=(0, 5))
-        ttk.Label(ct, text="Character-level analysis of modified lines:").pack(side=tk.LEFT)
-        ttk.Button(ct, text="📊 Statistics", command=self._show_char_statistics).pack(side=tk.RIGHT)
-        self.char_diff_text = tk.Text(char_frame, font=("Consolas", 11), wrap=tk.WORD, background="#FEFEFE")
+        char_frame = self._tab_frame("Character changes")
+        ct = self._tab_toolbar(char_frame)
+        ttk.Label(ct, text="Character-level analysis of modified lines:", style="Card.TLabel").pack(side=tk.LEFT)
+        self._tab_button(ct, "Statistics", self._show_char_statistics, side=tk.RIGHT)
+        self.char_diff_text = tk.Text(char_frame, font=FONT_MONO_LARGE, wrap=tk.WORD, height=5, **self._text_opts())
         cs = ttk.Scrollbar(char_frame, orient=tk.VERTICAL, command=self.char_diff_text.yview)
         self.char_diff_text.configure(yscrollcommand=cs.set)
         self.char_diff_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         cs.pack(side=tk.RIGHT, fill=tk.Y)
 
+        # Statistics tab (D1): filled lazily when the tab is opened (see _fill_statistics_tab)
+        self.stats_frame = self._tab_frame("Statistics")
+        self.stats_text = tk.Text(self.stats_frame, height=5, font=FONT_UI, wrap=tk.WORD, **self._text_opts())
+        self.stats_text.configure(state=tk.DISABLED)
+        self.stats_text.pack(fill=tk.BOTH, expand=True)
+        self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+
         self._configure_text_tags()
+
+    def _fit_tree_columns(self, event):
+        # column widths follow the mockup <th> percentages (5/8/7/7/16/15/15/27)
+        width = event.width
+        if width < 100 or width == self._tree_width:
+            return
+        self._tree_width = width
+        for c, pct in zip(self.diff_tree["columns"], (5, 8, 7, 7, 16, 15, 15, 27)):
+            self.diff_tree.column(c, width=max(50, width * pct // 100))
+
+    def _schedule_placeholder_image(self, event=None):
+        if self._ph_job:
+            self.root.after_cancel(self._ph_job)
+        self._ph_job = self.root.after(120, self._rebuild_placeholder_image)
+
+    def _rebuild_placeholder_image(self):
+        self._ph_job = None
+        ph = self.results_placeholder
+        try:
+            if not ph.winfo_ismapped():
+                return
+            width = ph.winfo_width()
+        except tk.TclError:
+            return
+        if width < 60:
+            return
+        pad = self._px(28)
+        font = tkfont.Font(root=self.root, font=FONT_UI)
+        inner = width - 2 * pad
+        lines = max(1, -(-font.measure(ph.cget("text")) // max(inner, 1)))
+        height = lines * font.metrics("linespace") + 2 * pad
+        if (width, height) == self._ph_key:
+            return
+        self._ph_key = (width, height)
+        png = rounded_png(width, height, self._px(3), None, COLOR_BORDER_STRONG, dash=(3, 2),
+                          border_width=self._px(1))
+        self._ph_image = tk.PhotoImage(master=self.root, data=base64.b64encode(png))
+        ph.configure(image=self._ph_image, padding=0, wraplength=inner)
+
+    def _refresh_results_view(self):
+        """Show results bar / notebook / placeholder according to self.result and self.folder_result."""
+        for w in (self.results_bar, self.results_placeholder, self.notebook):
+            w.pack_forget()
+        px = self._px
+        if self.result or self.folder_result:
+            self.results_bar.pack(fill=tk.X)
+        if self.result:
+            self.notebook.pack(fill=tk.BOTH, expand=True, padx=px(20), pady=px(12))
+            self._apply_card_fill()
+            return
+        if self.folder_result:
+            text = ("Folder results are shown in the Folder Results window. "
+                    "Select a file there and choose Open in main window to see it here.")
+        else:
+            text = "Results will fill this window after you press Compare."
+        self.results_placeholder.configure(text=text)
+        self._apply_card_fill()
+        if self._options_expanded and not self._input_collapsed and not self.folder_result:
+            # B-StartOptions: the expanded card takes the space, no placeholder. An emptied frame keeps
+            # its last size, so request a new (tiny) one explicitly
+            self.results_area.configure(height=2)
+            self.results_area.configure(height=1)
+            return
+        self.results_placeholder.pack(fill=tk.X, padx=self._card_padx or px(20),
+                                      pady=(px(20), 0) if not self._input_collapsed else (px(40), 0))
+        self._ph_key = None
+        self._schedule_placeholder_image()
+
+    def _update_results_bar(self, res):
+        st = res["stats"]
+        self.res_total_var.set(f"{st['total']:,} differences" if st["total"] else "No differences")
+        self.res_changed_var.set(f"~ {st['changed']:,} changed")
+        self.res_removed_var.set(f"\u2212 {st['removed']:,} removed")
+        self.res_added_var.set(f"+ {st['added']:,} added")
+        self.res_time_var.set(f"{res['elapsed']:.1f} s")
 
     @staticmethod
     def configure_diff_tags(tw):
@@ -1621,8 +2529,8 @@ class TextComparisonApp:
         tw.tag_configure("added_char", background="#57D26B", foreground="#000000")
         tw.tag_configure("removed_char", background="#FF8C96", foreground="#000000")
         tw.tag_configure("line_number", foreground="#8C8C8C")
-        tw.tag_configure("file_header", background="#F0F0F0", foreground="#1890FF", font=("Consolas", 10, "bold"))
-        tw.tag_configure("hunk_header", background="#E6F7FF", foreground="#1890FF", font=("Consolas", 10, "bold"))
+        tw.tag_configure("file_header", background="#F0F0F0", foreground="#1890FF", font=FONT_MONO_BOLD)
+        tw.tag_configure("hunk_header", background="#E6F7FF", foreground="#1890FF", font=FONT_MONO_BOLD)
         tw.tag_configure("current_diff", background="#FFD700", foreground="#8B4513")
         # keep the character-level highlights visible on top of the current-block highlight
         tw.tag_lower("current_diff", "added_char")
@@ -1634,22 +2542,52 @@ class TextComparisonApp:
         self.unified_text.tag_raise("search_match")
 
     def _create_encoding_info_section(self, parent):
-        self.encoding_info_frame = ttk.LabelFrame(parent, text="File Encoding Information", padding="5")
-        self.encoding_info_text = tk.Text(self.encoding_info_frame, height=4, wrap=tk.WORD, background="#F8F9FA",
-                                          foreground="#495057", font=("Arial", 9), state=tk.DISABLED)
+        self.encoding_info_frame = ttk.LabelFrame(parent, text="File Encoding Information", padding="5",
+                                                  style="Surface.TLabelframe")
+        self.encoding_info_text = tk.Text(self.encoding_info_frame, height=4, wrap=tk.WORD, background=COLOR_BG,
+                                          foreground=COLOR_MUTED, font=FONT_UI_SMALL, state=tk.DISABLED)
         self.encoding_info_text.pack(fill=tk.X, pady=5)
 
     def _create_status_bar(self, parent):
+        px = self._px
         self.status_var = tk.StringVar(value="Ready")
-        status_frame = ttk.Frame(parent)
-        status_frame.pack(fill=tk.X)
+        status_frame = ttk.Frame(parent, style="StatusBar.TFrame", padding=(px(20), px(7)))
+        status_frame.pack(side=tk.BOTTOM, fill=tk.X)
         self._status_frame = status_frame
-        ttk.Label(status_frame, text="Status:").pack(side=tk.LEFT)
-        ttk.Label(status_frame, textvariable=self.status_var).pack(side=tk.LEFT, padx=(5, 0))
-        # Progress bar
         self.progress_var = tk.DoubleVar()
-        ttk.Progressbar(status_frame, orient=tk.HORIZONTAL, length=200, mode="determinate",
-                        variable=self.progress_var).pack(side=tk.RIGHT, padx=(10, 0))
+        # RIGHT side (packed before the label): Cancel (rightmost), percentage, progress bar 180x6
+        self.cancel_btn = ttk.Button(status_frame, text="Cancel", command=self._cancel_task, state="disabled",
+                                     padding=(px(12), px(5)))
+        self.cancel_btn.pack(side=tk.RIGHT, padx=(px(14), 0))
+        self._progress_pct_label = ttk.Label(status_frame, text="0%", style="Secondary.TLabel",
+                                             background=COLOR_SURFACE)
+        self._progress_pct_label.pack(side=tk.RIGHT, padx=(px(14), 0))
+        self.progress_bar = ttk.Progressbar(status_frame, orient=tk.HORIZONTAL, length=px(180), mode="determinate",
+                                            variable=self.progress_var)
+        self.progress_bar.pack(side=tk.RIGHT)
+        self._status_label = ttk.Label(status_frame, textvariable=self.status_var, style="Secondary.TLabel",
+                                       background=COLOR_SURFACE)
+        self._status_label.pack(side=tk.LEFT)
+        self.progress_var.trace_add("write", lambda *_: self._refresh_progress_pct())
+        self._show_status_extras(cancel=False, progress=False)
+
+    def _refresh_progress_pct(self):
+        try:
+            self._progress_pct_label.configure(text=f"{int(self.progress_var.get())}%")
+        except (tk.TclError, ValueError):
+            pass
+
+    def _show_status_extras(self, cancel, progress):
+        """D5: idle/cleared shows neither, busy shows both, finished keeps only progress + %."""
+        px = self._px
+        for w in (self.cancel_btn, self._progress_pct_label, self.progress_bar):
+            w.pack_forget()
+        if cancel:
+            self.cancel_btn.pack(side=tk.RIGHT, padx=(px(14), 0), before=self._status_label)
+        if progress:
+            self._progress_pct_label.pack(side=tk.RIGHT, padx=(px(14), 0), before=self._status_label)
+            self.progress_bar.pack(side=tk.RIGHT, before=self._status_label)
+        self._status_frame.configure(padding=(px(20), px(6 if progress else 7)))
 
     def _scroll_both(self, *args):
         self.left_text.yview(*args)
@@ -1692,10 +2630,34 @@ class TextComparisonApp:
 
     def _set_busy(self, busy):
         self._busy = busy
-        self.compare_btn.state(["disabled"] if busy else ["!disabled"])
         self.cancel_btn.state(["!disabled"] if busy else ["disabled"])
+        self._show_status_extras(cancel=busy, progress=True)
+        self._update_action_states()
+
+    def _path_args(self):
+        return (self.folder_mode.get(), self.folder_scope.get(),
+                self.old_file_path.get(), self.new_file_path.get())
+
+    # Compare is enabled only when the paths for the current mode are filled in and nothing is running;
+    # _validate_inputs still checks that the paths exist
+    def _update_compare_state(self):
+        args = self._path_args()
+        ok = paths_complete(*args) and not self._busy
+        self.compare_btn.state(["!disabled"] if ok else ["disabled"])
+        hint = compare_hint(*args)
+        self.compare_hint_var.set(hint)
+        if hint:
+            self.compare_hint_label.pack(fill=tk.X, pady=(self._px(8), 0), after=self.options_bar)
+        else:
+            self.compare_hint_label.pack_forget()
+        self._refresh_path_placeholder()
+
+    def _update_action_states(self):
+        self._update_compare_state()
+        self.compare_again_btn.state(["disabled"] if self._busy else ["!disabled"])
         has_diff = bool(self.result and self.result["stats"]["total"] > 0)
-        self.export_btn.state(["!disabled"] if (has_diff and not busy) else ["disabled"])
+        for b in (self.export_btn, self.export_tab_btn):
+            b.state(["!disabled"] if (has_diff and not self._busy) else ["disabled"])
 
     # func runs in a worker thread and must not touch Tk; results come back through the queue
     def _run_bg(self, label, func, on_done):
@@ -1855,6 +2817,9 @@ class TextComparisonApp:
             return {"old_dir": old_dir, "new_dir": old_dir if single else new_dir, "single": single,
                     "entries": entries + extra, "compared": len(jobs), "elapsed": time.time() - t0}
 
+        # the old file result must not show (or export) under the folder names
+        self._clear_file_result()
+        self._refresh_results_view()
         self._run_bg("Folder comparison", work, self._on_folder_done)
 
     def _on_folder_done(self, fres):
@@ -1862,16 +2827,25 @@ class TextComparisonApp:
         self.folder_btn.state(["!disabled"])
         self._status(f"Folder comparison complete: {fres['compared']} files ({fres['elapsed']:.1f}s)", 100)
         self._show_folder_results()
+        self._last_run = "folder"
+        self._refresh_results_view()
+        self._collapse_input()
 
     def _show_folder_results(self):
         if self.folder_result:
             FolderResultDialog(self, self.folder_result)
 
     def _show_in_main(self, res):
+        if self._busy:  # keep the running task (and its Cancel) intact
+            self._status("A task is running. Wait for it to finish or press Cancel first.")
+            return
         self.result = res
         self._render_results(res)
         self._set_busy(False)
         self._status(f"Showing {os.path.basename(res['opts']['old_path'])}", 100)
+        self._last_run = "file"  # collapsed/expanded state is left as it is
+        self._refresh_results_view()
+        self._refresh_collapsed_bar()
 
     def _on_compare_done(self, res):
         self.result = res
@@ -1882,6 +2856,9 @@ class TextComparisonApp:
         self._render_results(res)
         self._set_busy(False)
         self._status(f"Comparison complete ({res['elapsed']:.1f}s + display)", 100)
+        self._last_run = "file"
+        self._refresh_results_view()
+        self._collapse_input()
         if self.save_diff.get() and res["stats"]["total"] > 0:
             self._save_diff_file()
 
@@ -1903,6 +2880,9 @@ class TextComparisonApp:
         self._display_side_by_side(res)
         self._update_character_diff_tab(res)
         self._update_encoding_info_display(res)
+        self._update_results_bar(res)
+        self._reset_statistics_tab()
+        self._refresh_results_view()
 
     def _generate_summary(self, res):
         A, B, st, o = res["A"], res["B"], res["stats"], res["opts"]
@@ -1961,16 +2941,16 @@ class TextComparisonApp:
                 f"Original File: {os.path.basename(o['old_path'])} → {A.encoding}\n"
                 f"New File: {os.path.basename(o['new_path'])} → {B.encoding}\n"
                 f"Mode: {mode_text}")
-        self.encoding_info_frame.pack(fill=tk.X, pady=(0, 10), before=self._status_frame)
+        self.encoding_info_frame.pack(fill=tk.X, before=self.summary_text)
         self.encoding_info_text.config(state=tk.NORMAL)
         self.encoding_info_text.delete("1.0", tk.END)
         self.encoding_info_text.insert("1.0", info)
         if A.encoding == B.encoding:
             # Same encoding - green background
-            self.encoding_info_text.config(background="#D4EDDA", foreground="#155724")
+            self.encoding_info_text.config(background=COLOR_ENC_SAME[0], foreground=COLOR_ENC_SAME[1])
         else:
             # Different encodings - yellow background
-            self.encoding_info_text.config(background="#FFF3CD", foreground="#856404")
+            self.encoding_info_text.config(background=COLOR_ENC_DIFF[0], foreground=COLOR_ENC_DIFF[1])
         self.encoding_info_text.config(state=tk.DISABLED)
 
     @staticmethod
@@ -2215,6 +3195,40 @@ class TextComparisonApp:
         if not self.result:
             messagebox.showinfo("Character Statistics", "Run a comparison first.")
             return
+        self.notebook.select(self.stats_frame)
+        self._fill_statistics_tab()
+
+    def _on_tab_changed(self, event=None):
+        try:
+            if self.notebook.select() == str(self.stats_frame):
+                self._fill_statistics_tab()
+        except tk.TclError:
+            pass
+
+    def _fill_statistics_tab(self):
+        # lazy: computed only when the tab is shown, cached per result (SequenceMatcher runs on the main thread)
+        if self._stats_for is self.result:
+            return
+        text = self._char_statistics_text()
+        self._stats_for = self.result
+        self._set_stats_text(text or "")
+
+    def _set_stats_text(self, text):
+        self.stats_text.config(state=tk.NORMAL)
+        self.stats_text.delete("1.0", tk.END)
+        if text:
+            self.stats_text.insert("1.0", text)
+        self.stats_text.config(state=tk.DISABLED)
+
+    def _reset_statistics_tab(self):
+        self._stats_for = None
+        self._set_stats_text("")
+        # a selected tab gets no <<NotebookTabChanged>> for a new result, so refill it once idle
+        self.root.after_idle(self._on_tab_changed)
+
+    def _char_statistics_text(self):
+        if not self.result:
+            return None
         res = self.result
         st = res["stats"]
         added = removed = ws = alnum = special = n = 0
@@ -2243,7 +3257,7 @@ class TextComparisonApp:
                  f"  - whitespace: {ws:,}", f"  - alphanumeric: {alnum:,}", f"  - special: {special:,}"]
         if st["changed"] > MAX_STAT_PAIRS:
             lines.append(f"\n(analysed the first {MAX_STAT_PAIRS:,} changed lines)")
-        messagebox.showinfo("Character Statistics", "\n".join(lines))
+        return "\n".join(lines)
 
     def _export_excel(self):
         if not self.result:
@@ -2333,9 +3347,19 @@ class TextComparisonApp:
                      lambda p: (self._status("Diff saved", 100), messagebox.showinfo("Saved", f"Diff report saved to:\n{p}")))
 
     def _clear_results(self):
-        self.result = None
         self.folder_result = None
         self.folder_btn.state(["disabled"])
+        self._clear_file_result()
+        self.status_var.set("Ready")
+        self.progress_var.set(0)
+        self._show_status_extras(cancel=False, progress=False)
+        self._last_run = None
+        self._refresh_results_view()
+        self._expand_input()
+
+    def _clear_file_result(self):
+        """Empty the file-pair result (tabs, results bar, stats) and disable Export."""
+        self.result = None
         self.diff_blocks = []
         self.current_diff_index = -1
         for tw in (self.summary_text, self.unified_text, self.left_text, self.right_text, self.char_diff_text):
@@ -2348,19 +3372,85 @@ class TextComparisonApp:
         self.diff_count_var.set("")
         self.header_note_var.set("")
         self.encoding_info_frame.pack_forget()
-        self.export_btn.state(["disabled"])
-        self.status_var.set("Ready")
-        self.progress_var.set(0)
+        self._update_action_states()
+        for v in (self.res_total_var, self.res_changed_var, self.res_removed_var, self.res_added_var,
+                  self.res_time_var):
+            v.set("")
+        self._reset_statistics_tab()
+
+
+def dialog_section(parent, scale, head_pad=None, head_style="DlgSecTop.TFrame"):
+    """Rounded white section (Folder/Filters dialogs): returns (container, head, body).
+
+    Built from top / middle / bottom frames so no child covers the corner arcs. head is None when
+    head_pad is None (the top is then a bare rounded cap)."""
+    px = lambda v: round(v * scale)
+    box = ttk.Frame(parent)
+    if head_pad is None:
+        head = ttk.Frame(box, style=head_style, height=px(8) + px(1))
+    else:
+        one = px(1)
+        head = ttk.Frame(box, style=head_style, padding=(px(head_pad[0]) + one, px(head_pad[1]) + one))
+    head.pack(fill=tk.X)
+    body = ttk.Frame(box, style="DlgSecMid.TFrame", padding=(px(1), 0))
+    body.pack(fill=tk.BOTH, expand=True)
+    bot_style = "DlgSecBotW.TFrame" if head_style == "DlgSecTopHead.TFrame" else "DlgSecBot.TFrame"
+    ttk.Frame(box, style=bot_style, height=px(8) + px(1)).pack(fill=tk.X)
+    return box, (head if head_pad is not None else None), body
 
 
 class FolderResultDialog:
-    LIST_BG = "#34495E"
-    HEAD_BG = "#2C3E50"
-    ACCENT = "#8E44AD"
-    COLORS = {"diff": "#FFB86C", "same": "#7CE38B", "error": "#FF6B6B",
-              "only_old": "#A0A8B0", "only_new": "#A0A8B0", "unpaired": "#A0A8B0"}
+    LIST_BG = COLOR_SURFACE
+    HEAD_BG = COLOR_SURFACE
+    ACCENT = COLOR_ACCENT
+    COLORS = {"diff": COLOR_CHANGED_FG, "same": COLOR_ADDED_FG, "error": COLOR_REMOVED_FG,
+              "only_old": COLOR_TEXT_SECONDARY, "only_new": COLOR_TEXT_SECONDARY,
+              "unpaired": COLOR_TEXT_SECONDARY}
     SUFFIX = {"same": "(0)", "error": "(error)", "only_old": "(only in original)", "only_new": "(only in new)",
               "unpaired": "(no pair)"}
+    STATUS_TEXT = {"diff": "\u2260 Different", "same": "= Identical", "error": "! Error",
+                   "only_old": "Only in original", "only_new": "Only in new", "unpaired": "No pair"}
+    # preview row colours: (row background, gutter background)
+    ROW = {"changed_line": ("#FFF7E8", "#FFEFCF"), "removed_line": ("#FDECEC", "#F9D7D3"),
+           "added_line": ("#E7F5EC", "#CDEBD6"), "filler_line": ("#F6F7F9", "#F6F7F9"),
+           "hunk_header": ("#F6F7F9", "#F6F7F9")}
+
+    class FileList:
+        """Listbox-compatible view of the file table (curselection / selection_set / get ...)."""
+
+        def __init__(self, dialog, tree):
+            self.d, self.tree = dialog, tree
+
+        def curselection(self):
+            return tuple(sorted(int(i) for i in self.tree.selection()))
+
+        def selection_set(self, i):
+            self.tree.selection_set(str(i))
+
+        def selection_clear(self, first=0, last=None):
+            self.tree.selection_set(())
+
+        def see(self, i):
+            self.tree.see(str(i))
+
+        def size(self):
+            return len(self.d.shown)
+
+        def get(self, first, last=None):
+            labels = [self.d._label(e) for e in self.d.shown]
+            if last is None:
+                return labels[first]
+            return tuple(labels[first:None if last == tk.END else last + 1])
+
+        def itemcget(self, i, option):
+            return FolderResultDialog.COLORS[self.d.shown[i]["status"]] if option in ("fg", "foreground") else ""
+
+        def cget(self, option):
+            return {"bg": COLOR_SURFACE, "background": COLOR_SURFACE, "fg": COLOR_TEXT, "foreground": COLOR_TEXT,
+                    "selectbackground": COLOR_SELECTED_ROW, "selectforeground": COLOR_TEXT}.get(option, "")
+
+        def bind(self, sequence=None, func=None, add=None):
+            return self.tree.bind("<<TreeviewSelect>>" if sequence == "<<ListboxSelect>>" else sequence, func, add)
 
     def __init__(self, app, fres):
         self.app = app
@@ -2381,97 +3471,126 @@ class FolderResultDialog:
         top.lift()
         top.focus_force()
 
-        head = tk.Frame(top, bg=self.HEAD_BG)
+        top.configure(background=COLOR_BG)
+        sc = self._scale = ui_scale(top)
+        px = self._px = lambda v: round(v * sc)
+
+        single = bool(fres.get("single"))
+        where = (f"{fres['old_dir']}    (oldest date \u2192 newest date)" if single
+                 else f"{fres['old_dir']} \u2192 {fres['new_dir']}")
+        done = f"{fres['compared']} pairs compared"
+        if fres.get("elapsed") is not None:
+            done += f" in {fres['elapsed']:.1f} s"
+
+        head = ttk.Frame(top, style="DlgHead.TFrame", padding=(px(20), px(12)))
         head.pack(fill=tk.X)
-        tk.Label(head, text="📂 Folder Comparison Results", bg=self.HEAD_BG, fg="white",
-                 font=("Segoe UI", 16, "bold"), pady=14, padx=14).pack(side=tk.LEFT)
+        ttk.Label(head, text="Folder comparison results", style="Title.TLabel",
+                  background=COLOR_SURFACE).pack(side=tk.LEFT)
+        ttk.Label(head, text=where, style="Muted.TLabel", font=FONT_MONO_SMALL,
+                  background=COLOR_SURFACE).pack(side=tk.LEFT, padx=(px(14), 0))
+        ttk.Label(head, text=done, style="Secondary.TLabel", background=COLOR_SURFACE).pack(side=tk.RIGHT)
 
-        count = lambda s: sum(1 for e in self.entries if e["status"] == s)
-        info = (f"Compared: {fres['compared']}  |  Identical: {count('same')}  |  Different: {count('diff')}"
-                f"  |  Errors: {count('error')}"
-                + (f"  |  Without a pair: {count('unpaired')}" if fres.get("single") else
-                   f"  |  Only in original: {count('only_old')}  |  Only in new: {count('only_new')}"))
-        bar = tk.Frame(top, bg="#ECF0F1")
-        bar.pack(fill=tk.X)
-        tk.Label(bar, text=info, bg="#ECF0F1", anchor="w", padx=14, pady=4).pack(fill=tk.X)
-        where = (f"Folder: {fres['old_dir']}    (oldest date → newest date)" if fres.get("single")
-                 else f"Original: {fres['old_dir']}    New: {fres['new_dir']}")
-        tk.Label(bar, text=where, bg="#ECF0F1",
-                 fg="#555555", anchor="w", padx=14).pack(fill=tk.X)
+        body = ttk.PanedWindow(top, orient=tk.HORIZONTAL)
+        body.pack(fill=tk.BOTH, expand=True, padx=px(20), pady=px(16))
+        self._body = body
 
-        body = tk.Frame(top)
-        body.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
-
-        left = tk.Frame(body, bg=self.LIST_BG, height=190)
-        left.pack(side=tk.TOP, fill=tk.X)
-        left.pack_propagate(False)
-        lhead = tk.Frame(left, bg=self.LIST_BG)
-        lhead.pack(fill=tk.X, padx=6, pady=6)
-        tk.Label(lhead, text="Files", bg=self.LIST_BG, fg="white",
-                 font=("Segoe UI", 11, "bold")).pack(side=tk.LEFT, padx=(0, 10))
+        left, lhead, lbody = dialog_section(body, sc, (12, 10))
+        body.add(left, weight=1)
+        ttk.Label(lhead, text="Files", font=FONT_UI_SEMIBOLD, style="Card.TLabel").pack(side=tk.LEFT)
+        ttk.Label(lhead, text=f" ({len(self.entries)})", style="Muted.TLabel", background=COLOR_SURFACE).pack(
+            side=tk.LEFT, padx=(0, px(12)))
         self.search_var = tk.StringVar()
-        self.search_var.trace_add("write", lambda *_: self._refresh_list())
-        tk.Entry(lhead, textvariable=self.search_var).pack(side=tk.LEFT, fill=tk.X, expand=True)
-        lf = tk.Frame(left, bg=self.LIST_BG)
-        lf.pack(fill=tk.BOTH, expand=True, padx=4, pady=(0, 4))
-        self.listbox = tk.Listbox(lf, bg=self.LIST_BG, fg="white", selectbackground=self.ACCENT,
-                                  selectforeground="white", activestyle="none", exportselection=False,
-                                  borderwidth=0, highlightthickness=0, font=("Segoe UI", 10))
-        ls = ttk.Scrollbar(lf, orient=tk.VERTICAL, command=self.listbox.yview)
-        lx = ttk.Scrollbar(lf, orient=tk.HORIZONTAL, command=self.listbox.xview)
-        self.listbox.configure(yscrollcommand=ls.set, xscrollcommand=lx.set)
-        self.listbox.grid(row=0, column=0, sticky="nsew")
-        ls.grid(row=0, column=1, sticky="ns")
-        lx.grid(row=1, column=0, sticky="ew")
+        search_trace = self.search_var.trace_add("write", lambda *_: self._refresh_list())
+        top.bind("<Destroy>", lambda e: e.widget is top and self.search_var.trace_remove("write", search_trace),
+                 add="+")
+        # the mockup has no search box; it is kept (right side of the "Files" header)
+        ttk.Entry(lhead, textvariable=self.search_var, style="Dlg.TEntry", font=FONT_MONO_SMALL, width=14).pack(
+            side=tk.RIGHT)
+        lf = ttk.Frame(lbody, style="Plain.TFrame")
+        lf.pack(fill=tk.BOTH, expand=True)
         lf.grid_rowconfigure(0, weight=1)
         lf.grid_columnconfigure(0, weight=1)
-        self.listbox.bind("<<ListboxSelect>>", lambda e: self._on_select())
-        self.listbox.bind("<Double-Button-1>", lambda e: self._open_in_main())
+        self.file_tree = ttk.Treeview(lf, columns=("File", "Status", "Diffs"), show="headings",
+                                      selectmode="browse", style="Dlg.Treeview")
+        for col, share in (("File", 62), ("Status", 22), ("Diffs", 16)):
+            self.file_tree.heading(col, text=col, anchor="w")
+            self.file_tree.column(col, width=px(100), minwidth=px(50), anchor="e" if col == "Diffs" else "w")
+        for status, color in self.COLORS.items():
+            self.file_tree.tag_configure(status, foreground=color)
+        ls = ttk.Scrollbar(lf, orient=tk.VERTICAL, command=self.file_tree.yview)
+        self.file_tree.configure(yscrollcommand=self._auto_hide(ls, 0, 1, "ns"))
+        self.file_tree.grid(row=0, column=0, sticky="nsew")
+        self.file_tree.bind("<Configure>", self._resize_columns)
+        self.listbox = self.FileList(self, self.file_tree)
+        self._handled = ()
+        self.file_tree.bind("<<TreeviewSelect>>", self._on_tree_select)
+        self.file_tree.bind("<Double-Button-1>", self._on_double_click)
 
-        right = tk.Frame(body)
-        right.pack(side=tk.TOP, fill=tk.BOTH, expand=True, pady=(8, 0))
-        title = tk.Frame(right, bg=self.ACCENT)
-        title.pack(fill=tk.X)
+        right, title, rbody = dialog_section(body, sc, (12, 8))
+        body.add(right, weight=3)
         self.title_var = tk.StringVar()
-        tk.Label(title, textvariable=self.title_var, bg=self.ACCENT, fg="white",
-                 font=("Segoe UI", 12, "bold"), anchor="w", padx=10, pady=6).pack(side=tk.LEFT, fill=tk.X, expand=True)
-        ttk.Button(title, text="Open in main window", command=self._open_in_main).pack(side=tk.RIGHT, padx=8, pady=4)
-        ttk.Button(title, text="⏭️ Next", command=lambda: self._step(1)).pack(side=tk.RIGHT, pady=4)
-        ttk.Button(title, text="⏮️ Previous", command=lambda: self._step(-1)).pack(side=tk.RIGHT, pady=4)
+        self.detail_var = tk.StringVar()
+        ttk.Label(title, textvariable=self.title_var, font=FONT_MONO_BOLD, style="Card.TLabel").pack(side=tk.LEFT)
+        ttk.Label(title, textvariable=self.detail_var, style="Muted.TLabel", background=COLOR_SURFACE).pack(
+            side=tk.LEFT, padx=(px(8), 0))
+        ttk.Button(title, text="Open in main window", style="DlgAccent.TButton", padding=(px(12), px(6)),
+                   command=self._open_in_main).pack(side=tk.RIGHT, padx=(px(8), 0))
+        ttk.Button(title, text="Next \u2193", style="Dlg.TButton", padding=(px(10), px(6)),
+                   command=lambda: self._step(1)).pack(side=tk.RIGHT, padx=(px(8), 0))
+        ttk.Button(title, text="\u2191 Previous", style="Dlg.TButton", padding=(px(10), px(6)),
+                   command=lambda: self._step(-1)).pack(side=tk.RIGHT)
 
         self.blocks = []
         self.block_idx = -1
         self._syncing = False
-        panes = ttk.Frame(right)
+        panes = ttk.Frame(rbody, style="Plain.TFrame")
         panes.pack(fill=tk.BOTH, expand=True)
-        frames, texts, vbars, hbars = [], [], [], []
-        for _ in range(2):
-            fr = ttk.LabelFrame(panes)
-            fr.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=2)
-            tw = tk.Text(fr, font=("Consolas", 10), wrap=tk.NONE, background="#FFFFFF", state=tk.DISABLED,
-                         width=20, height=8)
+        panes.grid_rowconfigure(0, weight=1)
+        extra = max(0, px(22) - tkfont.Font(root=top, font=FONT_MONO_SMALL).metrics("linespace"))
+        spacing = {"spacing1": extra // 2, "spacing3": extra - extra // 2}
+        frames, texts, gutters, vbars, hbars = [], [], [], [], []
+        for i in range(2):
+            panes.grid_columnconfigure(i * 2, weight=1, uniform="p")
+            fr = ttk.Frame(panes, style="Plain.TFrame")
+            fr.grid(row=0, column=i * 2, sticky="nsew")
+            if i:  # 1px divider between the two panes
+                tk.Frame(panes, width=1, background=COLOR_DLG_BORDER).grid(row=0, column=1, sticky="ns")
+            fr.grid_rowconfigure(0, weight=1)
+            fr.grid_columnconfigure(2, weight=1)
+            gw = tk.Text(fr, font=FONT_MONO_SMALL, width=6, wrap=tk.NONE, background="#F6F7F9",
+                         foreground=COLOR_DISABLED, state=tk.DISABLED, height=8, borderwidth=0,
+                         highlightthickness=0, padx=0, pady=px(4), cursor="arrow", takefocus=0, **spacing)
+            tk.Frame(fr, width=1, background=COLOR_DIVIDER).grid(row=0, column=1, sticky="ns")
+            tw = tk.Text(fr, font=FONT_MONO_SMALL, wrap=tk.NONE, background=COLOR_SURFACE, foreground=COLOR_TEXT,
+                         state=tk.DISABLED, width=20, height=8, borderwidth=0, highlightthickness=0,
+                         padx=px(8), pady=px(4), **spacing)
             sy = ttk.Scrollbar(fr, orient=tk.VERTICAL, command=self._scroll_both)
             sx = ttk.Scrollbar(fr, orient=tk.HORIZONTAL, command=self._scroll_both_x)
-            tw.grid(row=0, column=0, sticky="nsew")
-            sy.grid(row=0, column=1, sticky="ns")
-            sx.grid(row=1, column=0, sticky="ew")
-            fr.grid_rowconfigure(0, weight=1)
-            fr.grid_columnconfigure(0, weight=1)
-            TextComparisonApp.configure_diff_tags(tw)
-            tw.bind("<MouseWheel>", self._wheel)
-            tw.bind("<Shift-MouseWheel>", self._wheel)
+            gw.grid(row=0, column=0, sticky="ns")
+            tw.grid(row=0, column=2, sticky="nsew")
+            self._configure_preview_tags(tw, gw)
+            for w in (tw, gw):
+                w.bind("<MouseWheel>", self._wheel)
+                w.bind("<Shift-MouseWheel>", self._wheel)
             frames.append(fr)
             texts.append(tw)
-            vbars.append(sy)
-            hbars.append(sx)
+            gutters.append(gw)
+            vbars.append((sy, fr))
+            hbars.append((sx, fr))
         self.left_frame, self.right_frame = frames
         self.left_text, self.right_text = texts
+        self.left_gutter, self.right_gutter = gutters
+        self._gutters = gutters
         for i in (0, 1):
             other = texts[1 - i]
+            sy, fr = vbars[i]
+            sx, _ = hbars[i]
+            hide_y, hide_x = self._auto_hide(sy, 0, 3, "ns"), self._auto_hide(sx, 1, 2, "ew")
             texts[i].configure(
-                yscrollcommand=lambda f, l, sb=vbars[i], ot=other: self._sync(sb, ot, "y", f, l),
-                xscrollcommand=lambda f, l, sb=hbars[i], ot=other: self._sync(sb, ot, "x", f, l))
+                yscrollcommand=lambda f, l, sb=hide_y, ot=other: self._sync(sb, ot, "y", f, l),
+                xscrollcommand=lambda f, l, sb=hide_x, ot=other: self._sync(sb, ot, "x", f, l))
         self._clear_texts()
+        top.after_idle(lambda: self._set_sash(px(421)))
 
         self._refresh_list()
         if self.shown:
@@ -2479,6 +3598,43 @@ class FolderResultDialog:
             self.listbox.selection_set(first)
             self.listbox.see(first)
             self._on_select()
+
+    # ------------------------------------------------------------------ widgets
+    @staticmethod
+    def _auto_hide(bar, row, column, sticky):
+        """Grid the scrollbar and return a scroll callback that shows it only when content overflows."""
+        bar.grid(row=row, column=column, sticky=sticky)
+        bar.grid_remove()
+
+        def callback(first, last):
+            bar.set(first, last)
+            if float(first) <= 0 and float(last) >= 1:
+                bar.grid_remove()
+            else:
+                bar.grid()
+        return callback
+
+    def _resize_columns(self, event):
+        for col, share in (("File", 62), ("Status", 22), ("Diffs", 16)):
+            self.file_tree.column(col, width=max(self._px(50), event.width * share // 100))
+
+    def _configure_preview_tags(self, tw, gw):
+        """Preview colours local to this dialog (configure_diff_tags is used by the main window)."""
+        for tag, (row_bg, gutter_bg) in self.ROW.items():
+            tw.tag_configure(tag, background=row_bg, foreground=COLOR_TEXT)
+            gw.tag_configure(tag, background=gutter_bg, foreground=COLOR_DISABLED)
+        tw.tag_configure("hunk_header", foreground=COLOR_DISABLED)
+        tw.tag_configure("removed_char", background="#F9C9C4", foreground=COLOR_TEXT)
+        tw.tag_configure("added_char", background="#BFE5CB", foreground=COLOR_TEXT)
+        tw.tag_configure("current_diff")  # the mockup shows no current-block marker
+        tw.tag_raise("removed_char")
+        tw.tag_raise("added_char")
+
+    def _set_sash(self, x):
+        try:
+            self._body.sashpos(0, x)
+        except tk.TclError:
+            pass
 
     def _scroll_both(self, *args):
         self.left_text.yview(*args)
@@ -2489,11 +3645,14 @@ class FolderResultDialog:
         self.right_text.xview(*args)
 
     def _sync(self, scrollbar, other, axis, first, last):
-        scrollbar.set(first, last)
+        (scrollbar if callable(scrollbar) else scrollbar.set)(first, last)
         if not self._syncing:
             self._syncing = True
             try:
                 (other.yview_moveto if axis == "y" else other.xview_moveto)(first)
+                if axis == "y":
+                    for g in self._gutters:
+                        g.yview_moveto(first)
             finally:
                 self._syncing = False
 
@@ -2505,16 +3664,64 @@ class FolderResultDialog:
             self._scroll_both("scroll", step, "units")
         return "break"
 
+    def _set_text(self, tw, segs):
+        tw.config(state=tk.NORMAL)
+        tw.delete("1.0", tk.END)
+        TextComparisonApp._bulk_insert(tw, segs)
+        tw.config(state=tk.DISABLED)
+
     def _clear_texts(self):
         self.blocks = []
         self.block_idx = -1
-        self.left_frame.config(text="📄 Original File")
-        self.right_frame.config(text="📄 New File")
-        for tw in (self.left_text, self.right_text):
+        for tw in (self.left_text, self.right_text, *self._gutters):
             tw.config(state=tk.NORMAL)
             tw.delete("1.0", tk.END)
             tw.config(state=tk.DISABLED)
 
+    @staticmethod
+    def _split_rows(segs):
+        rows, cur = [], []
+        for text, tag in segs:
+            if text == "\n":
+                rows.append(cur)
+                cur = []
+            else:
+                cur.append((text, tag))
+        return rows
+
+    def _preview_segments(self, L, R):
+        """Turn build_side_by_side output into content segments + gutter segments per pane."""
+        out = ([], [], [], [])  # left content, right content, left gutter, right gutter
+        lines = ("removed_line", "added_line", "filler_line")
+        for lrow, rrow in zip(self._split_rows(L), self._split_rows(R)):
+            sides = []
+            for row in (lrow, rrow):
+                num = row[0][0].strip().rstrip(":") if row and row[0][1] == "line_number" else ""
+                sides.append((num, [seg for seg in row if seg[1] != "line_number"]))
+            (lnum, lsegs), (rnum, rsegs) = sides
+            ltags, rtags = {t for _, t in lsegs}, {t for _, t in rsegs}
+            kind = None
+            if "hunk_header" in ltags:
+                kind = "hunk_header"
+                lk = rk = "hunk_header"
+            elif ltags == {"filler_line"}:
+                lk, rk = "filler_line", "added_line"
+                rsegs = [("+ ", "added_line")] + rsegs
+            elif rtags == {"filler_line"}:
+                lk, rk = "removed_line", "filler_line"
+                lsegs = [("\u2212 ", "removed_line")] + lsegs
+            elif ltags & set(lines) and rtags & set(lines) or ltags & {"removed_char"} or rtags & {"added_char"}:
+                lk = rk = "changed_line"
+                lsegs = [(t, "changed_line" if g == "removed_line" else g) for t, g in lsegs]
+                rsegs = [(t, "changed_line" if g == "added_line" else g) for t, g in rsegs]
+            else:
+                lk = rk = ""
+            for idx, (segs, num, kk) in enumerate(((lsegs, lnum, lk), (rsegs, rnum, rk))):
+                out[idx].extend(segs + [("\n", kk)])
+                out[idx + 2].extend([(num.rjust(5) + " ", kk if kk else ""), ("\n", kk if kk else "")])
+        return out
+
+    # ------------------------------------------------------------------ list
     def _step(self, delta):
         if not self.blocks:
             return
@@ -2533,41 +3740,53 @@ class FolderResultDialog:
     def _refresh_list(self):
         term = self.search_var.get().strip().lower()
         self.shown = [e for e in self.entries if term in e["name"].lower()]
-        self.listbox.delete(0, tk.END)
+        self.file_tree.delete(*self.file_tree.get_children())
         for i, e in enumerate(self.shown):
-            self.listbox.insert(tk.END, self._label(e))
-            self.listbox.itemconfig(i, fg=self.COLORS[e["status"]])
+            diffs = f"{e['res']['stats']['total']:,}" if e["status"] in ("diff", "same") else ""
+            self.file_tree.insert("", "end", iid=str(i), tags=(e["status"],),
+                                  values=(e["name"], self.STATUS_TEXT[e["status"]], diffs))
 
     def _current(self):
         sel = self.listbox.curselection()
         return self.shown[sel[0]] if sel else None
 
+    def _on_tree_select(self, event=None):
+        if self.listbox.curselection() != self._handled:  # programmatic selection was already handled
+            self._on_select()
+
+    def _on_double_click(self, event):
+        if self.file_tree.identify_region(event.x, event.y) == "cell":
+            self._open_in_main()
+
     def _on_select(self):
         e = self._current()
+        self._handled = self.listbox.curselection()
         self._clear_texts()
+        self.detail_var.set("")
         if not e:
+            self.title_var.set("")
             return
         st = e["status"]
+        self.title_var.set(e["name"])
         if st == "error":
-            self.title_var.set(f"{e['name']} — could not compare: {e['error']}")
+            self.detail_var.set(f"could not compare: {e['error']}")
             return
         if st == "unpaired":
-            self.title_var.set(f"{e['name']} — no other file with the same name and a different date")
+            self.detail_var.set("no other file with the same name and a different date")
             return
         if st in ("only_old", "only_new"):
-            self.title_var.set(f"{e['name']} — exists only in the {'original' if st == 'only_old' else 'new'} folder")
+            self.detail_var.set(f"exists only in the {'original' if st == 'only_old' else 'new'} folder")
             return
         res = e["res"]
-        total = res["stats"]["total"]
-        o = res["opts"]
-        L, R, self.blocks = TextComparisonApp.build_side_by_side(res, self.app.show_line_numbers.get())
-        for tw, segs in ((self.left_text, L), (self.right_text, R)):
-            tw.config(state=tk.NORMAL)
-            TextComparisonApp._bulk_insert(tw, segs)
-            tw.config(state=tk.DISABLED)
-        self.left_frame.config(text=f"📄 Original File — {os.path.basename(o['old_path'])}")
-        self.right_frame.config(text=f"📄 New File — {os.path.basename(o['new_path'])}")
-        self.title_var.set(f"{e['name']} — {total:,} differences" if total else f"{e['name']} — identical")
+        stats = res["stats"]
+        L, R, self.blocks = TextComparisonApp.build_side_by_side(res, True)
+        lc, rc, lg, rg = self._preview_segments(L, R)
+        for tw, segs in ((self.left_text, lc), (self.right_text, rc), (self.left_gutter, lg),
+                         (self.right_gutter, rg)):
+            self._set_text(tw, segs)
+        self.detail_var.set(
+            f"{stats['changed']:,} changed \u00b7 {stats['removed']:,} removed \u00b7 {stats['added']:,} added"
+            if stats["total"] else "identical")
         self._step(1)
 
     def _open_in_main(self):
@@ -2586,83 +3805,143 @@ class FilterConfigDialog:
 
         self.dialog = tk.Toplevel(parent)
         self.dialog.title("Filter Configuration")
-        self.dialog.geometry("800x600")
+        sc = self._scale = ui_scale(self.dialog)
+        sw, sh = self.dialog.winfo_screenwidth(), self.dialog.winfo_screenheight()
+        self.dialog.geometry(f"{min(round(960 * sc), sw - 40)}x{min(round(680 * sc), sh - 120)}")
+        self.dialog.minsize(640, 480)
+        self.dialog.resizable(True, True)
+        self.dialog.configure(background=COLOR_SURFACE)
         self.dialog.transient(parent)
         self.dialog.grab_set()
         self.create_dialog_ui()
 
+    def _px(self, v):
+        return round(v * self._scale)
+
     def create_dialog_ui(self):
-        # Title
-        title_frame = ttk.Frame(self.dialog)
-        title_frame.pack(fill=tk.X, padx=20, pady=(20, 10))
-        ttk.Label(title_frame, text="🔍 Filter Configuration", font=("Arial", 16, "bold")).pack()
-        ttk.Label(title_frame, text="Configure filters to apply before file comparison", font=("Arial", 10)).pack()
+        d = self.dialog
+        px = self._px
+        d.columnconfigure(0, weight=1)
+        d.rowconfigure(3, weight=1)
+
+        # Header
+        head = ttk.Frame(d, style="DlgHead.TFrame", padding=(px(22), px(16)))
+        head.grid(row=0, column=0, sticky="ew")
+        ttk.Label(head, text="Configure filters", font=FONT_DIALOG_TITLE, style="Card.TLabel").pack(anchor=tk.W)
+        ttk.Label(head, text="Lines that do not match are removed before the comparison runs.",
+                  style="Muted.TLabel", background=COLOR_SURFACE).pack(anchor=tk.W, pady=(px(2), 0))
 
         # Filter list frame
-        list_frame = ttk.LabelFrame(self.dialog, text="Current Filters", padding="10")
-        list_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=(0, 10))
-        # Create treeview for filters
+        list_frame = ttk.Frame(d, style="Plain.TFrame", padding=(px(22), px(16)))
+        list_frame.grid(row=1, column=0, sticky="ew")
+        list_frame.columnconfigure(0, weight=1)
+        ttk.Label(list_frame, text="Current filters", font=FONT_UI_SEMIBOLD, style="Card.TLabel").grid(
+            row=0, column=0, sticky="w", pady=(0, px(8)))
+        outer, _, box = dialog_section(list_frame, self._scale, None, "DlgSecTopHead.TFrame")
+        outer.grid(row=1, column=0, sticky="ew")
+        box.columnconfigure(0, weight=1)
         columns = ("Type", "Column/Pattern", "Condition", "Value", "Case Sensitive")
-        self.filter_tree = ttk.Treeview(list_frame, columns=columns, show="headings", height=8)
-        for col in columns:
-            self.filter_tree.heading(col, text=col)
-            self.filter_tree.column(col, width=120)
-        v = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.filter_tree.yview)
-        h = ttk.Scrollbar(list_frame, orient=tk.HORIZONTAL, command=self.filter_tree.xview)
-        self.filter_tree.configure(yscrollcommand=v.set, xscrollcommand=h.set)
-        self.filter_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        v.pack(side=tk.RIGHT, fill=tk.Y)
-        h.pack(side=tk.BOTTOM, fill=tk.X)
+        headings = ("Type", "Column / Pattern", "Condition", "Value", "Case sensitive")
+        self._col_share = (16, 24, 18, 26, 16)
+        self.filter_tree = ttk.Treeview(box, columns=columns, show="headings", height=3, style="Dlg.Treeview")
+        for col, text, share in zip(columns, headings, self._col_share):
+            self.filter_tree.heading(col, text=text, anchor="w")
+            self.filter_tree.column(col, width=px(120), minwidth=px(60), anchor="w")
+        v = ttk.Scrollbar(box, orient=tk.VERTICAL, command=self.filter_tree.yview)
 
-        # Filter configuration frame
-        config_frame = ttk.LabelFrame(self.dialog, text="Add/Edit Filter", padding="10")
-        config_frame.pack(fill=tk.X, padx=20, pady=(0, 10))
+        def on_yscroll(first, last):
+            v.set(first, last)
+            if float(first) <= 0 and float(last) >= 1:
+                v.grid_remove()
+            else:
+                v.grid(row=0, column=1, sticky="ns")
+        self.filter_tree.configure(yscrollcommand=on_yscroll)
+        self.filter_tree.grid(row=0, column=0, sticky="ew")
+        self.filter_tree.bind("<Configure>", self._resize_columns)
 
-        # Filter type
-        type_frame = ttk.Frame(config_frame)
-        type_frame.pack(fill=tk.X, pady=(0, 5))
-        ttk.Label(type_frame, text="Filter Type:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 10))
+        # Add/Edit form
+        cf = ttk.Frame(d, style="DlgPanel.TFrame", padding=px(16))
+        cf.grid(row=2, column=0, sticky="ew", padx=px(22))
+        cf.columnconfigure(0, weight=1)
+        ttk.Label(cf, text="Edit selected filter", style="DlgPanel.Title.TLabel").grid(row=0, column=0, sticky="w")
+
+        type_row = ttk.Frame(cf, style="DlgPanelIn.TFrame")
+        type_row.grid(row=1, column=0, sticky="w", pady=(px(14), 0))
+        type_row.columnconfigure(0, minsize=px(120))
+        ttk.Label(type_row, text="Filter type", style="DlgPanel.TLabel").grid(row=0, column=0, sticky="w")
         self.filter_type_var = tk.StringVar(value=self.main_app.filter_mode.get())
-        for text, val in (("📋 Column", "column"), ("📄 Line Contains", "line_contains"), ("🔗 Regex", "regex")):
-            ttk.Radiobutton(type_frame, text=text, variable=self.filter_type_var, value=val).pack(side=tk.LEFT, padx=(0, 10))
+        for i, (text, val) in enumerate((("Column", "column"), ("Line contains", "line_contains"),
+                                         ("Regex", "regex"))):
+            ttk.Radiobutton(type_row, text=text, variable=self.filter_type_var, value=val,
+                            style="DlgPanel.TRadiobutton").grid(row=0, column=i + 1, sticky="w",
+                                                                 padx=(0 if i == 0 else px(18), 0))
 
-        # Column/Pattern input
-        input_frame = ttk.Frame(config_frame)
-        input_frame.pack(fill=tk.X, pady=(0, 5))
-        ttk.Label(input_frame, text="Column no. / Regex:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 5))
+        fields = ttk.Frame(cf, style="DlgPanelIn.TFrame")
+        fields.grid(row=2, column=0, sticky="ew", pady=(px(14), 0))
+        for c in range(3):
+            fields.columnconfigure(c, weight=1, uniform="f")
+        self.pattern_label = ttk.Label(fields, text="Column no. or regex", style="DlgPanel.TLabel")
+        self.pattern_label.grid(row=0, column=0, sticky="w", pady=(0, px(4)))
         self.column_pattern_var = tk.StringVar()
-        ttk.Entry(input_frame, textvariable=self.column_pattern_var, width=20).pack(side=tk.LEFT, padx=(0, 20))
-        # Condition
-        ttk.Label(input_frame, text="Condition:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Entry(fields, textvariable=self.column_pattern_var, style="Dlg.TEntry", font=FONT_MONO_SMALL).grid(
+            row=1, column=0, sticky="ew", padx=(0, px(14)))
+        ttk.Label(fields, text="Condition", style="DlgPanel.TLabel").grid(row=0, column=1, sticky="w",
+                                                                         pady=(0, px(4)))
         self.condition_var = tk.StringVar(value="equals")
-        ttk.Combobox(input_frame, textvariable=self.condition_var,
+        ttk.Combobox(fields, textvariable=self.condition_var, style="Dlg.TCombobox", width=1,
                      values=["equals", "not_equals", "contains", "not_contains", "starts_with", "ends_with",
-                             "greater_than", "less_than"], state="readonly", width=15).pack(side=tk.LEFT, padx=(0, 20))
-
-        # Value input
-        value_frame = ttk.Frame(config_frame)
-        value_frame.pack(fill=tk.X, pady=(0, 5))
-        ttk.Label(value_frame, text="Filter Value:", font=("Arial", 9, "bold")).pack(side=tk.LEFT, padx=(0, 5))
+                             "greater_than", "less_than"], state="readonly").grid(
+            row=1, column=1, sticky="ew", padx=(0, px(14)))
+        self.value_label = ttk.Label(fields, text="Value", style="DlgPanel.TLabel")
+        self.value_label.grid(row=0, column=2, sticky="w", pady=(0, px(4)))
         self.filter_value_var = tk.StringVar()
-        ttk.Entry(value_frame, textvariable=self.filter_value_var, width=30).pack(side=tk.LEFT, padx=(0, 20))
-        # Case sensitive option
+        ttk.Entry(fields, textvariable=self.filter_value_var, style="Dlg.TEntry", font=FONT_MONO_SMALL).grid(
+            row=1, column=2, sticky="ew")
+
+        btns = ttk.Frame(cf, style="DlgPanelIn.TFrame")
+        btns.grid(row=3, column=0, sticky="ew", pady=(px(14), 0))
         self.case_sensitive_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(value_frame, text="Case Sensitive", variable=self.case_sensitive_var).pack(side=tk.LEFT)
+        ttk.Checkbutton(btns, text="Case sensitive", variable=self.case_sensitive_var,
+                        style="DlgPanel.TCheckbutton").pack(side=tk.LEFT)
+        pad = (px(14), px(7))
+        self.delete_btn = ttk.Button(btns, text="Delete", style="DlgDanger.TButton", padding=pad,
+                                     command=self.delete_filter, state=tk.DISABLED)
+        self.delete_btn.pack(side=tk.RIGHT)
+        self.update_btn = ttk.Button(btns, text="Update", style="DlgOutline.TButton", padding=pad,
+                                     command=self.update_filter, state=tk.DISABLED)
+        self.update_btn.pack(side=tk.RIGHT, padx=(0, px(8)))
+        self.add_btn = ttk.Button(btns, text="Add as new", style="Dlg.TButton", padding=pad,
+                                  command=self.add_filter)
+        self.add_btn.pack(side=tk.RIGHT, padx=(0, px(8)))
 
-        # Buttons frame
-        button_frame = ttk.Frame(config_frame)
-        button_frame.pack(fill=tk.X, pady=(10, 0))
-        ttk.Button(button_frame, text="➕ Add Filter", command=self.add_filter).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(button_frame, text="✏️ Update Filter", command=self.update_filter).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(button_frame, text="🗑️ Delete Filter", command=self.delete_filter).pack(side=tk.LEFT, padx=(0, 20))
+        dbf = ttk.Frame(d, style="DlgFooter.TFrame", padding=(px(22), px(14)))
+        dbf.grid(row=4, column=0, sticky="ew")
+        ttk.Button(dbf, text="Save & close", style="DlgAccent.TButton", padding=(px(18), px(8)),
+                   command=self.save_and_close).pack(side=tk.RIGHT, padx=(px(8), 0))
+        ttk.Button(dbf, text="Cancel", style="Dlg.TButton", padding=(px(16), px(8)),
+                   command=self.dialog.destroy).pack(side=tk.RIGHT)
 
-        dbf = ttk.Frame(self.dialog)
-        dbf.pack(fill=tk.X, padx=20, pady=(0, 20))
-        ttk.Button(dbf, text="💾 Save & Close", command=self.save_and_close).pack(side=tk.RIGHT, padx=(5, 0))
-        ttk.Button(dbf, text="❌ Cancel", command=self.dialog.destroy).pack(side=tk.RIGHT)
-
+        type_trace = self.filter_type_var.trace_add("write", lambda *_: self._on_type_change())
+        d.bind("<Destroy>", lambda e: e.widget is d and self.filter_type_var.trace_remove("write", type_trace),
+               add="+")
+        self._on_type_change()
         self.filter_tree.bind("<<TreeviewSelect>>", self.on_filter_select)
         self.refresh_filter_list()
+
+    def _resize_columns(self, event):
+        """Column widths follow the mockup shares (16/24/18/26/16 %)."""
+        for col, share in zip(self.filter_tree["columns"], self._col_share):
+            self.filter_tree.column(col, width=max(self._px(60), event.width * share // 100))
+
+    def _on_type_change(self):
+        t = self.filter_type_var.get()
+        pattern, value = {
+            "column": ("Column no. or regex", "Value"),
+            "line_contains": ("Column / pattern (not used)", "Value"),
+            "regex": ("Regex pattern", "Value (not used)"),
+        }.get(t, ("Column no. or regex", "Value"))
+        self.pattern_label.configure(text=pattern)
+        self.value_label.configure(text=value)
 
     def _current_config(self):
         cfg = {
@@ -2727,12 +4006,17 @@ class FilterConfigDialog:
             self.condition_var.set(c["condition"])
             self.filter_value_var.set(c["value"])
             self.case_sensitive_var.set(c["case_sensitive"])
+            self.update_btn.configure(state=tk.NORMAL)
+            self.delete_btn.configure(state=tk.NORMAL)
 
     def refresh_filter_list(self):
+        self.update_btn.configure(state=tk.DISABLED)
+        self.delete_btn.configure(state=tk.DISABLED)
         for item in self.filter_tree.get_children():
             self.filter_tree.delete(item)
         for c in self.filter_configs:
-            self.filter_tree.insert("", "end", values=(c["type"], c["column_pattern"], c["condition"],
+            shown_type = {"column": "Column", "line_contains": "Line contains", "regex": "Regex"}.get(c["type"], c["type"])
+            self.filter_tree.insert("", "end", values=(shown_type, c["column_pattern"], c["condition"],
                                                        c["value"], "Yes" if c["case_sensitive"] else "No"))
 
     def clear_inputs(self):

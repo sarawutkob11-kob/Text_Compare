@@ -2,6 +2,7 @@
 import os
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
@@ -19,12 +20,34 @@ def appmodule():
     return appmod
 
 
+_NO_DISPLAY_MARKERS = ("no display name", "couldn't connect to display", "display not set")
+
+
+def _make_tk_root(attempts=6, delay=0.5):
+    """Create a Tk root. Creating/destroying hundreds of interpreters on Windows sporadically fails with
+    "Can't find a usable init.tcl" (transient file-access failure while Tcl loads its library), so retry.
+    Skip only when there is genuinely no display; any other persistent failure must fail the test."""
+    last = None
+    for _ in range(attempts):
+        try:
+            return tk.Tk()
+        except tk.TclError as e:
+            if any(m in str(e).lower() for m in _NO_DISPLAY_MARKERS):
+                pytest.skip(f"no display available: {e}")
+            last = e
+            time.sleep(delay)
+    raise last
+
+
+@pytest.fixture
+def make_tk_root():
+    """Factory for tests that need a second Tk root (same retry/skip rules as tk_root)."""
+    return _make_tk_root
+
+
 @pytest.fixture
 def tk_root():
-    try:
-        root = tk.Tk()
-    except tk.TclError as e:
-        pytest.skip(f"no display available: {e}")
+    root = _make_tk_root()
     root.withdraw()
     try:
         yield root

@@ -1,2 +1,7 @@
 __pycache__/
 .pytest_cache/
+robot_tests/results/
+# Robot Framework output when run without --outputdir
+output.xml
+log.html
+report.html

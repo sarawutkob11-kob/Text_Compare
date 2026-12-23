@@ -548,3 +548,326 @@ text_compare/
   - เวลา Cancel ขึ้นกับเครื่อง จึงมี assert busy กันผลบวกปลอม
   - ไฟล์อยู่ใน OneDrive ทำให้ `workdir` ต้องอยู่ใน `%TEMP%` ไม่ใช่ในโฟลเดอร์โปรเจกต์
   - robot suite ไม่แทน pytest ต้องรันทั้งสองชุด (AC-57)
+
+## §12 Visual spec (mockup fidelity)
+
+แหล่งความจริงคือ inline CSS ใน `tc\project\{B-Start,B-StartOptions,B-Results,Folder,Filters}.dc.html` ส่วน PNG ใน `tc\shots\` ใช้แค่เทียบภาพ (T19) และวัดสิ่งที่ HTML ไม่มี CSS
+**ต่างจาก mockup ได้เฉพาะ D1-D5 และ §12.9 เท่านั้น**
+- D1: Statistics เป็นแท็บที่ 6
+- D2: ~~Folder dialog คงโครง T9~~ → ผู้ใช้เปลี่ยน 2026-12-23: ทำตาม mockup Folder ทุกจุด (T18b)
+- D3: Filter dialog ไม่มี Match และคงปุ่ม T10
+- D4: ไม่มีบรรทัด file-info
+- D5: คงปุ่มที่ mockup ไม่มี และซ่อน Cancel/progress ตอน idle
+
+**Supersedes**
+- หัวไฟล์บรรทัด 4: 5 แท็บ → 6 แท็บ
+- §3: ค่า `FONT_TITLE`, `FONT_DIALOG_TITLE`, `COLOR_DISABLED`, `COLOR_WARN_FG`
+- §3.4: `apply_app_style`
+- §4: idle allowlist ไม่รวม `cancel_btn`/`progress_bar` อีกต่อไป
+- §4/§5.7: `bar_enc_label` ไม่มีพื้นสีแล้ว (C4)
+- §10: แถว path ซ้อนกันตอนยุบ และวางข้างกันตอนกาง
+- §6/§7: เฉพาะส่วนสีและฟอนต์
+
+### 12.1 Tokens
+หน่วย
+- ฟอนต์: `pt = round(px × 0.75)` เพราะ Tk รับเฉพาะ pt จำนวนเต็ม
+- ระยะ: ระยะ, ขอบ, radius และขนาดภาพทุกค่าเป็น CSS px ที่ 96 dpi ตอนใช้ต้องคูณ `s = ui_scale(root) = winfo_fpixels("1i")/96` แล้ว round เพราะตัวเลขล้วนใน ttk และ PhotoImage เป็น pixel ดิบ
+- weight 600: ใช้ family `"Segoe UI Semibold"` ถ้าไม่มีใน `tkfont.families()` ให้ fallback เป็น `"bold"`
+
+| ฟอนต์ CSS | Tk | ค่าคงที่ |
+|---|---|---|
+| Segoe UI 13px | 10 | `FONT_UI` (เดิม) |
+| 13px 600 | Semibold 10 | ใหม่ `FONT_UI_SEMIBOLD` |
+| 15px 600 (title) | Semibold 11 | `FONT_TITLE` เปลี่ยน |
+| 16px 600 (filter title) | Semibold 12 | `FONT_DIALOG_TITLE` เปลี่ยน |
+| 12px, 12.5px | 9 | `FONT_UI_SMALL` (เดิม) |
+| 12.5px 600 (หัวตาราง) | Semibold 9 | ใหม่ `FONT_UI_SMALL_SEMIBOLD` |
+| 11px 700 (หัวกลุ่ม) | 8 bold | `FONT_SECTION` (เดิม) |
+| Consolas 13px (path ตอนยุบ) | 10 | `FONT_MONO` (เดิม) |
+| Consolas 12/12.5px (path ตอนกาง, collapsed bar, dialog, listbox) | 9 | ใหม่ `FONT_MONO_SMALL` |
+| Consolas 13px 600 | 10 bold | `FONT_MONO_BOLD` (เดิม) |
+| family | – | ใหม่ `FONT_FAMILY_UI_SEMIBOLD = "Segoe UI Semibold"` |
+
+| hex | บทบาท | ค่าคงที่ |
+|---|---|---|
+| #F4F5F7 | พื้นหน้าต่าง | `COLOR_BG` |
+| #FFFFFF | header, card, bars, ปุ่มรอง, entry, tab client | `COLOR_SURFACE` |
+| #1F2328 | ข้อความหลัก | `COLOR_TEXT` |
+| #D9DDE3 | ขอบ card, เส้นใต้ header/results bar, เส้นบน status bar, เส้นขวาหัวคอลัมน์ | `COLOR_BORDER` |
+| #B8BEC7 | ขอบปุ่มรอง/entry/combobox/spinbox/segment, ตัวคั่น "\|" | ใหม่ `COLOR_CONTROL_BORDER` |
+| #E5E7EB | เส้นบนแถว Options, กรอบ options panel, เส้นคั่นคอลัมน์, เส้นใต้ toolbar แท็บ, ราง progress | ใหม่ `COLOR_DIVIDER` |
+| #C3C8D0 | เส้นประ placeholder, ขอบแท็บ/tab client, เส้นใต้หัวคอลัมน์ | ใหม่ `COLOR_BORDER_STRONG` |
+| #4B5563 | "(old)", hint, เวลา, encoding/Options ใน bar, หัวกลุ่ม, placeholder | `COLOR_MUTED` |
+| #374151 | summary line, status, diff count, label ฟอร์ม filter, สถานะ only_* | ใหม่ `COLOR_TEXT_SECONDARY` |
+| #6B7280 | ข้อความ disabled | `COLOR_DISABLED` เปลี่ยนจาก #9CA3AF |
+| #D1D5DB | ขอบ disabled, เส้นใต้หัวตาราง filter | ใหม่ `COLOR_DISABLED_BORDER` |
+| #1D4ED8 | ปุ่มหลัก, segment ที่เลือก, ขอบ toggle ตอนกาง, ปุ่ม outline, แถบ progress | `COLOR_ACCENT` |
+| #1E3A8A | ข้อความ badge และ toggle ตอนกาง, hover | `COLOR_ACCENT_DARK` |
+| #DBEAFE | พื้น badge | `COLOR_ACCENT_SOFT` |
+| #EEF3FF | พื้น toggle ตอนกาง | ใหม่ `COLOR_ACCENT_TINT` |
+| #93A8D8 | Compare disabled | `COLOR_ACCENT_DISABLED` |
+| #E9ECF0 | แท็บที่ไม่เลือก | ใหม่ `COLOR_TAB_BG` |
+| #EEF0F3 | หัวคอลัมน์ Differences | ใหม่ `COLOR_HEADING_BG` |
+| #FEF6E4 / #FCE8E8 / #E6F6EA | พื้นแถว | `COLOR_*_BG` (เดิม) |
+| #92400E / #B42318 / #166534 | ตัวเลข ~/−/+, สถานะในโฟลเดอร์, ข้อความ Delete | `COLOR_*_FG` (เดิม) |
+| #9A3412 | header warning | `COLOR_WARN_FG` เปลี่ยนจาก #B42318 |
+| #E1E4E8 | dialog: ขอบ section, เส้นใต้ header, เส้นคั่น pane, เส้นบน footer | ใหม่ `COLOR_DLG_BORDER` |
+| #C9CED6 | dialog: ขอบปุ่ม/entry | ใหม่ `COLOR_DLG_CONTROL_BORDER` |
+| #F3F4F6 | หัวตาราง filter | ใหม่ `COLOR_DLG_HEADING_BG` |
+| #EAF1FF | แถวที่เลือกใน dialog | ใหม่ `COLOR_SELECTED_ROW` |
+| #FAFBFC | กล่อง Edit selected filter | ใหม่ `COLOR_DLG_PANEL_BG` |
+| #E7A39C | ขอบปุ่ม Delete | ใหม่ `COLOR_DANGER_BORDER` |
+
+ค่าที่ไม่แตะ: `COLOR_ENC_*` (แท็บ Summary ตาม AC-15) และสีใน `configure_diff_tags`
+
+radius
+- B-*: 3px ที่ปุ่ม, field, card, badge, placeholder, ปลาย segment และมุมบนของแท็บ
+- มุมฉาก: tab client, progress และตาราง
+- Folder/Filters: 6px สำหรับปุ่ม/entry และ 8px สำหรับ section (C1)
+- ขอบทุกเส้นหนา 1px
+
+### 12.2 Style engine
+ชื่อระดับ module ที่ QA ต้องเพิ่มใน allowlist ของ `test_module_unchanged.py`
+- ฟังก์ชัน: `ui_scale`, `rounded_png`
+- import: `import zlib` และ `import base64`
+- `FONT_*`/`COLOR_*` ใหม่ผ่าน pattern เดิมอยู่แล้ว
+- ห้ามตั้งชื่อเช่น `PAD_X` เพราะ allowlist ใช้ `PAD` แบบ fullmatch ให้ใช้ `self._px(v)` (method ที่คืน `round(v*self._scale)`)
+
+```python
+def ui_scale(root: tk.Misc) -> float: ...
+def rounded_png(width: int, height: int, radius: int, fill: str | None, border: str | None = None,
+                sides: str = "tlbr", corners: str = "tl tr br bl",
+                dash: tuple[int, int] | None = None) -> bytes:
+    """Pure (no Tk). RGBA PNG via zlib; corners anti-aliased by 4x4 supersampling (partial alpha)."""
+```
+
+`apply_app_style(root)`
+- ใช้ theme clam
+- named fonts คงค่าเดิม
+- ภาพเก็บใน `root._tc_images` เพื่อกัน GC
+- เช็ก `style.element_names()` ก่อน `element_create` เพราะชื่อซ้ำจะ raise
+- 9-slice ขนาด `2b+2` และ `border=b, sticky="nsew"` โดย `b = px(radius)+px(1)`
+- ลำดับ state: disabled, pressed, active, focus, selected
+- ขอบแบนของ widget ที่ไม่ใช้ภาพ (LabelFrame, Scrollbar, PanedWindow): ตั้ง `bordercolor` แล้วให้ `lightcolor` และ `darkcolor` เป็นสีพื้น
+- โหลดภาพด้วย `PhotoImage(master=root, data=base64)` ไม่ใช้ `put()` เพราะ `put()` ไม่มี partial alpha
+
+| style (ชื่อเดิมห้ามเปลี่ยน) | image: radius/fill/ขอบ/sides ต่อ state | padding px | font/fg |
+|---|---|---|---|
+| `TButton` | 3/#FFF/#B8BEC7 · disabled ขอบ #D1D5DB | ตามจอ | `FONT_UI`/#1F2328 · dis #6B7280 |
+| `Accent.TButton` | 3/#1D4ED8/#1D4ED8 · dis #93A8D8 · active #1E3A8A | ตามจอ | Semibold 10/#FFF |
+| `Outline.TButton` ใหม่ | 3/#FFF/#1D4ED8 · dis ขอบ #D1D5DB | 12,5 | Semibold 10/#1D4ED8 |
+| `Toggle.TButton` / `ToggleOn.TButton` ใหม่ | 3/#FFF/#B8BEC7 / 3/#EEF3FF/#1D4ED8 | 14,8 / 14,7 (+ที่ badge) | 10 / #1F2328 , #1E3A8A |
+| `Badge.TLabel` ใหม่ | 3/#DBEAFE/ไม่มีขอบ | 7,1 | 9/#1E3A8A |
+| `Left/Mid/Right.Mode.Toolbutton` ใหม่ | §12.3 | 14,6 | 10 · selected #FFF |
+| `TEntry` (`Path.TEntry` 10,8 / `PathCompact.TEntry` 9,7), `TCombobox`, `TSpinbox` (6,3) | field 3/#FFF/#B8BEC7 · dis #D1D5DB · focus C6 | ดูซ้าย | font ผ่าน widget option |
+| `Card.TFrame` | 3/#FFF/#D9DDE3 | 24 / 24,22 | |
+| `HeaderBar`, `ResultsBar`, `StatusBar`, `OptionsRule`, `TabBar`, `OptBottom`, `OptCol` `.TFrame` ใหม่ | 0/#FFF/ขอบด้านเดียว: b #D9DDE3, b #D9DDE3, t #D9DDE3, t #E5E7EB, b #E5E7EB, t #E5E7EB, r #E5E7EB | ตามจอ | |
+| `OptionsPanel.TFrame` ใหม่ | 3/#FFF/#E5E7EB | 0 | |
+| `Placeholder.TLabel` ใหม่ | ภาพเต็มขนาด §12.5 | 28 | 10/#4B5563 |
+| `FieldLabel` / `Secondary` / `Total.TLabel` ใหม่ | – | – | Semibold 10/#1F2328 · 9/#374151 · Semibold 10/#1F2328 |
+| `Changed/Removed/Added.TLabel` | – | – | Semibold 10 / `_FG` (C3) |
+| `Warn.TLabel` | – | – | 9/#9A3412 |
+| `Horizontal.TProgressbar` | trough #E5E7EB, bar #1D4ED8, border 0, thickness 6 | – | |
+| `Dlg*.TButton/TEntry/TCombobox` ใหม่ | radius 6 ขอบ #C9CED6 (§12.6-7) | ตามจอ | |
+| checkbox/radio | image indicator (C5) | – | 10 |
+
+### 12.3 Segmented control
+- ปุ่ม 3 ตัวชิดกัน `padx=0`
+- shared edge เป็นขอบขวาของปุ่มทางซ้าย ตาม `border-left:0`
+- แต่ละปุ่ม: Left sides tlbr มุม tl, bl; Mid sides tbr มุมฉาก; Right sides tbr มุม tr, br
+- สี: selected fill และขอบ #1D4ED8 กับข้อความ #FFF; ปกติ fill #FFF ขอบ #B8BEC7 ข้อความ #1F2328; disabled ขอบ #D1D5DB
+- `single_folder_btn` (D5) ใช้ TButton padding 14,6 และอยู่ห่างออกไป 16
+
+### 12.4 Notebook
+- client: 0/#FFF/#C3C8D0
+- แท็บที่ไม่เลือก: มุมบน 3, fill #E9ECF0, ขอบ tlr #C3C8D0, padding 14,7, ฟอนต์ 10
+- แท็บที่เลือก: fill #FFF, padding 14,8, Semibold 10, `expand (0,0,0,1)` เพื่อให้ทับเส้นบนของ client
+- gap 2 ทำเป็นคอลัมน์โปร่งในภาพ
+- แท็บชิดล่าง
+- notebook ใช้ `padx=20, pady=12`
+
+### 12.5 หน้าหลัก
+**ข้อจำกัดจาก test**
+- `root.pack_slaves()[0:4]` ต้องเรียงตามเดิม ห้ามเพิ่ม frame ที่ root
+- direct children เดิมต้องคงอยู่: title ใน `header_bar`; ปุ่ม 3 ตัวใน `results_bar`; `compare_btn` และ `options_toggle_btn` ใน `options_bar`
+- ตอน idle มีได้เฉพาะ widget ใต้ `_old_row`, `_new_row`, `options_bar` และ `compare_hint_label`
+- `_new_row` ใช้ pack และอยู่ถัดจาก `_old_row`
+- ไม่มี Canvas: `results_placeholder` ยังเป็น Label
+- ชื่อ attribute เดิมทุกตัวต้องคงอยู่ และ `.invoke()` ต้องใช้ได้
+- ห้ามใช้ `class_=`
+- placeholder ในช่อง path ต้องเป็น overlay label ห้ามเขียนลงตัวแปร
+- status bar pack Cancel และ progress ด้าน RIGHT ก่อน label แล้ว re-pack ด้วย `before=self._status_label`
+- logic ระดับ module และ `configure_diff_tags` ห้ามแก้
+
+**Header**
+- ลูกทั้งหมด pack ด้าน LEFT
+- B-Start: pady 10, padx ซ้าย/ขวาของกลุ่ม 20, gap 16
+- B-Results: pady 9, gap 14
+
+**Start (B-Start)**
+- `input_card`
+  - ใช้ `pady=(40,0)` และ padx ที่คำนวณโดย `_recenter()` ทุกครั้งที่ root `<Configure>`: `max(20, (W-maxw)//2)`
+  - maxw = 880 ตอนยุบ และ 1040 ตอนกาง
+  - `results_placeholder` ใช้ padx ค่าเดียวกัน
+  - `_expand_input` และ `_set_options_expanded` ต้องเรียก `_recenter()`
+- `_paths_frame` ใหม่ห่อ `_old_row` และ `_new_row`
+  - แต่ละ row มีแถวบนเป็น `old_label` (FieldLabel) ต่อด้วย " (old)" (10 / #4B5563) ซึ่งซ่อนในโหมด single
+  - แถวล่างเป็น Entry (`Path.TEntry`, `FONT_MONO`) ตามด้วย Browse (padding 16,8) ห่าง 8
+  - label ห่าง field 6, row ห่างกัน 18
+- `options_bar` (OptionsRule)
+  - `pady=(18,0)` และ padding top 16, gap 12
+  - `compare_btn` pack ด้าน RIGHT ก่อน: padding 28,10 สูงอย่างน้อย 40
+  - `options_toggle_btn` ข้อความ `"▸ Options"` ด้าน padding ขวาเว้นเท่าความกว้าง badge + 8
+  - `options_badge` ใหม่ มี master เป็น `options_bar` ข้อความ `"N active"` วางด้วย `place(in_=toggle, relx=1, x=-14, rely=.5, anchor="e")` และคลิกแล้วต้อง invoke toggle
+  - `options_summary_label` ใช้ Secondary
+- `compare_hint_label` ใช้ Muted ชิดขวา `pady=(8,0)`
+- placeholder แสดงเฉพาะช่อง New ในโหมดไฟล์ ด้วยข้อความ `Choose the new version of the file…` (ช่องอื่น mockup ไม่ให้ข้อความ จึงไม่แสดง)
+
+**StartOptions (B-StartOptions)**
+- card padding 24,22, `pady=(28,0)`, maxw 1040
+- row วางด้วย `pack(side=LEFT, fill=X, expand=True)` และ `_new_row` เว้น `padx=(16,0)`
+- ความกว้างสองคอลัมน์ต้องเท่ากัน: `<Configure>` ตั้ง width ของแต่ละ row = `(W-16)//2` และใช้ `pack_propagate(False)`
+- Entry ใช้ `PathCompact` กับ `FONT_MONO_SMALL`, Browse padding 12,7
+- `options_bar` padding top 14 ห่าง row 16
+  - toggle เปลี่ยนเป็น `ToggleOn` ข้อความ `"▾ Options"`
+  - ซ่อน summary label เพราะ mockup มีแค่ spacer
+  - Compare padding 28,9
+- `options_panel` (OptionsPanel)
+  - `pady=(16,0)` แบ่ง grid 3 คอลัมน์ uniform
+  - คอลัมน์ padding 16,14 ใช้ `OptCol` ยกเว้นคอลัมน์สุดท้าย ระยะระหว่างแถว 9
+  - หัวกลุ่มที่สองเว้นด้านบน +8
+  - sub-option เยื้อง 24 ระยะแถว Sort 7 และ Filter 5
+  - label กับ control ห่าง 8, Spinbox กว้าง 52
+- แถวล่าง `OptBottom` padding 16,12
+  - หัวกลุ่มอยู่บรรทัดเดียวกับ radio gap 8 ระหว่างกลุ่ม 28
+  - ลบ `ttk.Separator` เดิม
+- ตัวเลือก D5 (File extension, Filter by, Multiple filters, `encoding_widgets_frame`) ใช้ token เดียวกัน
+
+**Placeholder**
+- `pack(fill=X, padx=<card>, pady=(20,0))` ไม่ expand
+- ภาพสร้างใหม่ที่ `<Configure>` ผ่าน `after_idle`: `rounded_png(w, h, 3, None, #C3C8D0, dash=(3,2))`
+- ห้ามใช้ 9-slice เพราะจะยืดลายประ
+- dash 3 on / 2 off = (3,2) วัดจาก PNG mockup จริงแล้ว
+
+**Results (B-Results)**
+- `collapsed_bar` เรียงดังนี้
+  1. title
+  2. `"|"` สี #B8BEC7
+  3. `bar_files_var` (Mono 9)
+  4. `bar_enc_label` (Muted ไม่มีพื้น) + `" · "` + `bar_options_var` (Muted)
+  5. spacer
+  6. `change_btn` (12,6)
+  7. `compare_again_btn` (Accent 16,6) ขอบขวา 20
+- `results_bar` (ResultsBar 20,8) เต็มความกว้าง โดย `results_area` ใช้ `padx=0`
+  - เรียง total, changed, removed, added, time (Muted), spacer, warn
+  - ปุ่ม D5 ได้แก่ Clear Results, Folder Results (TButton 12,5) และ `export_btn` (Outline) pack ด้าน RIGHT ก่อน gap 8
+- toolbar ของทุกแท็บ: TabBar padding 10,8 ปุ่ม 12,5 gap 8
+- Differences
+  - `export_tab_btn` (Outline) ตามด้วย `diff_count_var` (Secondary)
+- `diff_tree`
+  - font 9, พื้น #FFF, `rowheight = linespace + 10 + 1`
+  - Heading: ภาพ #EEF0F3 ขอบล่าง #C3C8D0 ขอบขวา #D9DDE3, padding 8,6, Semibold 9, ห้ามเปลี่ยนสีตอน hover
+  - tag ใช้ fg = `COLOR_TEXT` และ bg เดิม
+  - ความกว้างคอลัมน์ตาม `<th>`: 5/8/7/7/16/15/15/27% คำนวณใหม่ที่ `<Configure>`
+- แท็บที่ B ไม่แสดง: tab client ขาว, Text `borderwidth=0`, padx 10, pady 8
+
+**Status bar**
+- padding 20,7 (ก่อนรัน) และ 20,6 (หลังรัน)
+- ลบ "Status:"
+- `_status_label` ใช้ Secondary
+- ด้าน RIGHT: `cancel_btn` (12,5), `_progress_pct_label` ใหม่ (`f"{int(p)}%"`) และ progress กว้าง 180 สูง 6 gap 14
+- การแสดง (D5)
+  - idle หรือหลัง clear: ไม่แสดงทั้งคู่
+  - busy: แสดงทั้งคู่
+  - จบงาน: ซ่อน Cancel แต่ progress และ % ยังแสดง
+  - `cancel_btn.state` ยังเหมือนเดิม
+
+### 12.6 FolderResultDialog (D2)
+- โครง T9 คงเดิม
+- พื้น #F4F5F7
+- head: ภาพ 0/#FFF/#E1E4E8 ขอบล่าง, padding 20,12, gap 14
+  - เรียง title, `where` (Mono 9 #4B5563 ย้ายมาจาก bar), spacer, `info` (ข้อความเดิม 9 #374151)
+  - ไม่ pack `bar`
+- PanedWindow
+  - padding 20,16, sash 16 สี #F4F5F7, sash เริ่มที่ประมาณ 421 (ส่วนซ้ายกว้างประมาณ 421 ตาม mockup)
+- section ซ้ายและขวา: ภาพ 8/#FFF/#E1E4E8
+- ด้านซ้าย
+  - หัว padding 12,10 ขอบล่าง: "Files" Semibold + " (N)" Muted + Entry ค้นหา (`Dlg.TEntry` 9,7 Mono 9)
+  - listbox: Mono 9, select bg #EAF1FF fg #1F2328, ไม่มีขอบ
+  - `COLORS` เป็น diff #92400E, same #166534, error #B42318 และ only_*/unpaired #374151
+- ด้านขวา
+  - title bar padding 12,8: `title_var` (Mono bold) แล้ว spacer
+  - Previous/Next (`Dlg.TButton` 10,6) และ Open in main window (`DlgAccent` 12,6) gap 8
+  - pane: Text Mono 9 ไม่มีขอบ, line-height 22 (spacing1+spacing3), padx 8, pady 4
+
+### 12.7 FilterConfigDialog (D3)
+- ขนาดเริ่ม 960x680×s, minsize คงเดิม, พื้น #FFF
+- head: ขอบล่าง #E1E4E8, padding 22,16, title `FONT_DIALOG_TITLE` และคำอธิบายสี #4B5563 ห่าง 2
+- list
+  - padding 22,16: "Current filters" Semibold ห่างตาราง 8
+  - กรอบตาราง 8/#FFF/#E1E4E8
+  - Heading #F3F4F6 ขอบล่าง #D1D5DB, padding 10,7, Semibold 9, สี #374151
+  - `rowheight = linespace + 14 + 1`, select #EAF1FF
+  - คอลัมน์ 16/24/18/26/16%
+- edit panel
+  - margin 0,22, ภาพ 8/#FAFBFC/#E1E4E8, padding 16, gap 14
+  - แถว Filter type: label กว้าง 120 สี #374151 radio ห่างกัน 18
+  - grid 3 คอลัมน์ gap 14: label อยู่บน field ห่าง 4 (Entry 9,7 Mono 9; Combobox 8,6)
+  - ปุ่ม gap 8 padding 14,7
+    - add: Dlg
+    - update: DlgOutline (#1D4ED8)
+    - delete: DlgDanger (ขอบ #E7A39C ข้อความ #B42318)
+    - disabled: ขอบ #D1D5DB ข้อความ #6B7280
+- footer: ขอบบน #E1E4E8, padding 22,14
+  - Cancel 16,8
+  - Save (DlgAccent 18,8)
+- method ทั้งหมดของ T10 ไม่แก้
+
+### 12.8 Statistics tab (D1)
+- ปัจจุบันเป็น GUI method `_show_char_statistics` ที่คำนวณแล้วแสดงด้วย messagebox
+- แยกโค้ดคำนวณทั้งก้อนแบบไม่แก้ไปไว้ใน `_char_statistics_text() -> str | None`
+- แท็บ 6 ชื่อ "Statistics": `self.stats_text` (Text height 5, `FONT_UI`, disabled)
+- เติมเฉพาะตอนเปิดแท็บ (lazy) ผ่าน `<<NotebookTabChanged>>` และ cache ด้วย `self._stats_for is self.result`
+  - ห้ามคำนวณตอน render เพราะ SequenceMatcher อาจทำงานถึง 50k ครั้งบน main thread
+- `_render_results` และ `_clear_results` ต้องล้างข้อความ
+- ปุ่ม Statistics ยังเรียก `_show_char_statistics`
+  - ไม่มีผล: messagebox เดิม
+  - มีผล: `notebook.select(stats_frame)`
+
+### 12.9 ทำใน Tk ให้ตรงไม่ได้ (แจ้งผู้ใช้)
+| mockup | ที่ทำได้ใกล้สุด |
+|---|---|
+| ฟอนต์ 12.5 / 11 / 15px | 9 / 8 / 11 pt |
+| letter-spacing .06em | ไม่มี |
+| คอลัมน์ mono ใน Treeview | ทุกคอลัมน์เป็น Segoe UI 9 (Treeview ตั้งฟอนต์ต่อคอลัมน์ไม่ได้) |
+| เส้นแถวในตาราง | ไม่มีเส้น (เพิ่มความสูงแถว 1px แทน) |
+| checkbox/radio native ของ Edge | ใช้ image indicator ที่วัดจาก PNG |
+| "→" สี #4B5563 ใน collapsed bar | ทั้งบรรทัดเป็น #1F2328 เพราะ label เดียวมีสีเดียว |
+| gap 8 ระหว่าง "▸" กับ "Options" | 1 space |
+| text rendering DirectWrite / text-overflow ellipsis | GDI / ตัดข้อความเฉย ๆ |
+| ไม่มี scrollbar ใน mockup | scrollbar แบบแบน |
+
+### 12.10 รอผู้ใช้ตัดสิน (ระหว่างนี้ใช้ค่า default)
+- **C1 radius ของ dialog**: default ใช้ 6/8 ตาม mockup ของ dialog นั้น ๆ ทางเลือกคือใช้ 3px ทั้งแอป
+- **C2 ข้อความ UI ที่ต่างจากที่ AC/test ล็อกไว้**: default ใช้ข้อความ mockup แล้วแก้ AC-5, AC-10, AC-24 และ test ตาม
+  - label ช่อง path: `Original file (old)`, `New file`, `Original folder (old)`, `New folder`, `Folder`
+  - `Browse…`
+  - แท็บ: `Unified diff`, `Side by side`, `Character changes`, `Statistics`
+  - Options: `Show changed columns`, `Enable sorting`, `Enable filtering`, `Context lines`, `Delimiter`, `Column no.`, `Configure filters…`, `Same for both`, `Separate per file`
+  - Sort by เป็น Combobox แบบ readonly
+  - รายการ rule แสดงด้วย Mono 9
+  - toggle `▸ Options` + badge
+  - Folder: `Folder comparison results`, `↑ Previous`, `Next ↓`
+  - Filter: `Configure filters`, `Lines that do not match are removed before the comparison runs.`, `Current filters`, `Edit selected filter`, `Filter type`, `Condition`, `Case sensitive`, `Add as new`, `Update`, `Delete`, `Save & close`
+  - label ตามชนิด: column `Column no. or regex`/`Value`, line_contains `Column / pattern (not used)`/`Value`, regex `Regex pattern`/`Value (not used)`
+  - Delimiter: mockup เป็น `<select>` แบบ ", comma" แต่ Inventory C ต้องพิมพ์เองได้ จึงคง combobox ค่าดิบไว้
+- **C3**: HTML ใส่ 600 ให้ตัวเลขใน stats bar แต่ brief บอก non-bold. Default: 600
+- **C4**: encoding ใน collapsed bar ตาม HTML เป็น muted แต่ spec P8 และ test_auto_collapse:81-82, 115-116 ล็อกสีเขียว/เหลือง. Default: HTML
+- **C5**: checkbox/radio วัดจาก PNG
+- **C6**: HTML ไม่ได้กำหนด state. Default:
+  - Accent hover/pressed #1E3A8A
+  - ปุ่มรอง hover เหมือนปกติ
+  - Entry focus ขอบ #1D4ED8
+  - Treeview selected #1D4ED8 ข้อความ #FFF
+- **C7**: SideBySide.dc.html ไม่ใช่แบบ B และ gutter ต้องแก้ code ที่ห้ามแตะ. Default: ไม่ใช้ไฟล์นี้
+- **C8**: ข้อความ "100%" ข้าง progress. Default: เพิ่ม

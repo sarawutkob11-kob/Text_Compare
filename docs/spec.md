@@ -6,6 +6,11 @@
 > `B-Start.dc.html` (B1 หน้าเริ่มต้น options ยุบ), `B-StartOptions.dc.html` (B2 options กาง), `B-Results.dc.html` (B3 หลัง compare ผลเต็มจอ), `Folder.dc.html` (FolderResultDialog), `Filters.dc.html` (FilterConfigDialog)
 > หมายเหตุ: ไฟล์ใน scratchpad เป็นไฟล์ชั่วคราว อาจถูกล้าง; สาระสำคัญของแบบ B สรุปไว้ในส่วน "แนวคิดแบบ B" ด้านล่างแล้ว
 
+## การตัดสินใจของผู้ใช้ 2026-12-22 (มีผลเหนือข้อความเดิมที่ขัดกัน)
+- C1-C8 (design §12.10): **ผู้ใช้ยืนยันแล้ว 2026-12-23: C1 = radius dialog 6/8 ตาม mockup, C2 = ข้อความ UI ตาม mockup (ล็อกใน AC-5/10/24)**; C3-C8 **ยืนยันแล้ว (ผู้ใช้ยืนยัน 2026-12-23) ใช้ค่า default ตาม Q13** (AC-58, 60, 63, 67, 68 คงเดิม)
+- Statistics เป็น **แท็บที่ 6** (แทนที่ dialog เดิม) -> Notebook มี 6 แท็บ; ข้อความ "5 แท็บ" ด้านล่างให้อ่านเป็น 6 ตาม AC-5 ที่แก้แล้ว
+- FolderResultDialog ~~คงโครงเดิม~~ → (ผู้ใช้เปลี่ยน 2026-12-23) ทำให้เหมือน mockup Folder ทุกจุด **ยกเว้น chips สรุปสถานะ ซึ่งไม่มี** (ผู้ใช้ชี้ขาด 2026-12-23, ปิด Q14; ตรงกับ AC-12/AC-68): ตาราง File/Status/Diffs, preview สีแบบ mockup + gutter เลขบรรทัด; Match All/Any อยู่หน้าหลักเหมือนเดิม; ไม่เพิ่มบรรทัดข้อมูลไฟล์ (encoding/จำนวนบรรทัด/ขนาด) ใต้ช่องเลือกไฟล์
+
 ## เป้าหมาย
 ทำให้แอปใช้งานง่ายขึ้นด้วยการจัดหน้าจอใหม่ตามแบบ B (progressive disclosure: เริ่มด้วยหน้าเรียบง่าย, ผลลัพธ์เต็มจอหลังเปรียบเทียบ) โดย **logic และโฟลว์การทำงานทั้งหมดเหมือนเดิม** ยกเว้น 3 พฤติกรรมใหม่ที่ผู้ใช้อนุมัติ (ดูหัวข้อถัดไป)
 ผู้ได้ประโยชน์: ผู้ใช้ที่เปรียบเทียบไฟล์/โฟลเดอร์เป็นประจำ ซึ่งปัจจุบันต้องเลื่อนหน้าจอและเห็นตัวเลือกจำนวนมากพร้อมกัน
@@ -58,7 +63,7 @@
 | P5 | โหมดโฟลเดอร์กระจัดกระจาย (checkbox + radio scope + ปุ่ม Select one folder) | mode selector กลุ่มเดียว 3 ตัวเลือก (map กับ `folder_mode` + `folder_scope` เดิม) |
 | P6 | label ย่อ "Del:", "Col:"; filter ที่ตั้งไว้ไม่แสดงบนหน้าหลัก | ใช้ label เต็ม; แสดงจำนวน filter ที่ตั้งไว้ใน Options (อ่านจาก `filter_configs`) |
 | P7 | `Multiple filters` / `Filter by` ไม่มีผลต่อ `_snapshot_options` | คงไว้ตามเดิม (ตัดสินแล้ว); ไม่แก้ในงานนี้ ถ้าต้องการตรวจเป็นบั๊กให้ใช้ `debugger` แยกต่างหาก |
-| P8 | ผลสรุป/encoding info อยู่ใต้ผลลัพธ์ | แถบสรุป + encoding info อยู่ใน collapsed bar (เนื้อหาและสีเตือนเขียว/เหลืองเดิมต้องคงอยู่) |
+| P8 | ผลสรุป/encoding info อยู่ใต้ผลลัพธ์ | แถบสรุป + encoding info อยู่ใน collapsed bar; encoding เป็นข้อความ muted ไม่มีพื้นสี (C4, แก้ 2026-12-22 แทนสีเขียว/เหลืองเดิม; เนื้อหาข้อความเดิมคงอยู่) |
 | P9 | status bar ต้อง scroll ลงไปดู | ตรึงที่ขอบล่างเสมอ |
 | P11 | ฟอนต์ผสม (Arial/Segoe UI/Consolas) และ FolderResultDialog ธีมมืด | style กลาง ธีมสว่างชุดเดียว |
 | P12 | FolderResultDialog: แถวรายการสูงตายตัว 190px, สถานะแยกด้วยสีอย่างเดียว | paned window ปรับขนาดได้; สถานะมีข้อความ/suffix นอกเหนือจากสี (ไม่เพิ่ม status count chips/ตัวกรองสถานะ) |
@@ -66,7 +71,7 @@
 
 ## Inventory ฟีเจอร์เดิม (checklist ว่าไม่หาย)
 **A. ปุ่ม / action ในหน้าหลัก**: Browse (Original), Browse (New), Select one folder (เลือกแล้วเทียบทันที), Compare, Cancel, Export Differences to Excel (บน), Folder Results, Clear Results, Export to Excel (ในแท็บ Differences), Copy to Clipboard (Unified), Find (Unified), Next/Previous Difference (Side by Side), Statistics (Character Changes), Configure Filters; เพิ่มใหม่: Options toggle, Change files & options, Compare again
-**B. แท็บผลลัพธ์ (5 แท็บ)**: Summary, Differences (Treeview 8 คอลัมน์: #, Type, Old line, New line, Column, Old value, New value, Description + diff_count + header_note เตือนสีแดง), Unified Diff, Side by Side (2 pane ซิงก์ scroll, ไฮไลต์บล็อกปัจจุบัน), Character Changes (+ Statistics dialog) และ File Encoding Information (เขียวถ้า encoding ตรงกัน, เหลืองถ้าต่างกัน)
+**B. แท็บผลลัพธ์ (6 แท็บ ตาม Q11)**: Summary, Differences (Treeview 8 คอลัมน์: #, Type, Old line, New line, Column, Old value, New value, Description + diff_count + header_note เตือนสี #9A3412), Unified diff, Side by side (2 pane ซิงก์ scroll, ไฮไลต์บล็อกปัจจุบัน), Character changes, Statistics (แท็บที่ 6 แทน Statistics dialog เดิม) และ File Encoding Information (เขียวถ้า encoding ตรงกัน, เหลืองถ้าต่างกัน)
 **C. ตัวเลือก**: File Extension (combobox editable: .*, .txt, .log, .csv, .json, .xml, .html, .py, .js, .css, .md, .ini, .cfg); Compare folders + scope (Two folders / One folder); Ignore whitespace, Ignore case, Show line numbers, Context lines (0-10), Save diff to file, Diff format (unified/context/html); Detect changed columns + delimiter (`,` `;` tab `|` space `:` `~`, พิมพ์เองได้); Sorting: Enable, Sort by (Line/Number/Alpha/Column), Order, Col (1-50), Delimiter; Filtering: Enable, Filter by (Column/Contains/Regex), Multiple filters, Match (All/Any), Delimiter, Configure Filters; Encoding mode: Auto-detect / Same for both (1 combobox) / Separate (2 combobox), 13 encoding (พิมพ์เองได้)
 **D. FilterConfigDialog**: Filter Type (Column/Line Contains/Regex), Column no./Regex, Condition (8 ค่า: equals, not_equals, contains, not_contains, starts_with, ends_with, greater_than, less_than), Filter Value, Case Sensitive, ตารางรายการ, Add/Update/Delete, Save & Close, Cancel, validation 4 แบบเดิม, modal (`grab_set`)
 **E. FolderResultDialog**: header + สรุปจำนวนแบบข้อความเดิม (Compared/Identical/Different/Errors/Only in original/Only in new/Without a pair), เส้นทางโฟลเดอร์, search, รายการไฟล์ (สีตามสถานะ + suffix), เลือกไฟล์แล้วแสดง side-by-side, Previous/Next, Open in main window (และ double-click), F11 fullscreen, Escape ออกจาก fullscreen, ข้อความสถานะ error/unpaired/only_old/only_new
@@ -89,16 +94,16 @@
 - AC-2 [T]: Given `git diff` ของ `text_compare_tool_new.py` When ตรวจฟังก์ชันระดับ module (บรรทัด 35-946) Then ไม่ถูกแก้ นอกจาก import เพิ่มที่จำเป็น (test เทียบ hash ของ source ฟังก์ชัน + code-reviewer)
 - AC-3 [T]: Given สร้าง `TextComparisonApp` When อ่านค่าเริ่มต้นของตัวแปรทั้งหมดใน Inventory F Then ตรงกับค่าเดิมทุกตัว
 - AC-4 [T]: Given ตั้งตัวเลือกทุกตัวเป็นค่าที่ไม่ใช่ default When เรียก `_snapshot_options()` Then dict มี key ชุดเดิม (old_path, new_path, enc_mode, enc_old, enc_new, enc_both, ignore_ws, ignore_case, context, sort_on, sort_mode, sort_order, sort_col, sort_delim, filter_on, filters, filter_delim, filter_match, col_delim) และค่าตรงกับที่ตั้ง
-- AC-5 [T]: Given สร้างหน้าต่างหลัก Then ยังมี `compare_btn`, `cancel_btn`, `export_btn`, `folder_btn`, `diff_tree` (8 คอลัมน์เดิม), `summary_text`, `unified_text`, `left_text`, `right_text`, `char_diff_text`, `notebook`; และ `notebook` มี 5 แท็บ ชื่อ Summary, Differences, Unified Diff, Side by Side, Character Changes เรียงตามเดิม (ไม่มี emoji ใน text ของแท็บ)
+- AC-5 [T]: Given สร้างหน้าต่างหลัก Then ยังมี `compare_btn`, `cancel_btn`, `export_btn`, `folder_btn`, `diff_tree` (8 คอลัมน์เดิม), `summary_text`, `unified_text`, `left_text`, `right_text`, `char_diff_text`, `notebook`; และ `notebook` มี **6 แท็บ** ชื่อ `Summary, Differences, Unified diff, Side by side, Character changes, Statistics` ตามลำดับนี้ (ตัวพิมพ์ตาม C2; ไม่มี emoji) [แก้ 2026-12-22]
 
 **กลุ่ม 2: ฟีเจอร์ไม่หาย**
 - AC-6 [T]: Given หน้าต่างหลัก When ไล่ widget ทั้งหมด Then ทุกรายการใน Inventory A และ C เข้าถึงได้ (มี widget ผูกกับตัวแปร/command เดิม แม้อยู่ในส่วนที่ยุบ) -- qa-tester เขียน checklist เป็น test
 - AC-7 [T]: Given ส่วน Options ยุบอยู่ When กาง (เรียก handler/invoke ปุ่ม Options) Then widget ตัวเลือกแสดง (`winfo_ismapped` หลัง `update`) และค่าที่ตั้งไว้ไม่ถูกรีเซ็ตเมื่อยุบแล้วกางซ้ำ
 - AC-8 [T]: Given Sort/Filter เมื่อเปลี่ยน checkbox Enable Then ตัวเลือกย่อยเปิด/ปิดตามเดิม (`_on_sorting_toggle`, `_on_filtering_toggle`); Match All/Any อยู่ในส่วน Filter ของหน้าหลักและผูก `filter_match` เดิม (ไม่อยู่ใน FilterConfigDialog)
 - AC-9 [T]: Given encoding_mode เปลี่ยนเป็น auto/same/separate Then combobox encoding มี 0/1/2 ตัวตามลำดับ และผูก `both_files_encoding` / `old_file_encoding` + `new_file_encoding` เดิม
-- AC-10 [T]: Given mode selector 3 ตัวเลือก (Two files / Two folders / One folder - pair by date) When เลือกแต่ละตัว Then `folder_mode`/`folder_scope` ได้ค่าเท่ากับที่ checkbox+radio เดิมจะให้ (False/"two", True/"two", True/"one"), ป้ายและการแสดง/ซ่อนช่อง path เป็นไปตามเดิม (Folder:/Original Folder:/New Folder:/Original File:/New File:) และ `_validate_inputs` คืนค่าเหมือนเดิมทุกกรณี (mock `messagebox`)
+- AC-10 [T]: Given mode selector 3 ตัวเลือก (Two files / Two folders / One folder - pair by date) When เลือกแต่ละตัว Then `folder_mode`/`folder_scope` ได้ค่าเท่ากับที่ checkbox+radio เดิมจะให้ (False/"two", True/"two", True/"one"), ป้ายและการแสดง/ซ่อนช่อง path เป็นข้อความตาม C2 [แก้ 2026-12-22; เดิม Folder:/Original Folder:/New Folder:/Original File:/New File:] และ `_validate_inputs` คืนค่าเหมือนเดิมทุกกรณี (mock `messagebox`)
 - AC-11 [T]: Given `FilterConfigDialog` (root ซ่อน ไม่ `wait_window`) When add/update/delete ด้วยค่า valid และ invalid ทั้ง 4 แบบ (ไม่ระบุ pattern, ไม่ระบุ value, column ไม่ใช่ตัวเลข, regex ผิด) Then ผลต่อ `filter_configs` และข้อความ warning เหมือนเดิม และ `save_and_close` เขียน `main_app.filter_configs` เหมือนเดิม
-- AC-12 [T]: Given `FolderResultDialog` ด้วย `fres` สังเคราะห์ครบสถานะ (diff, same, error, only_old, only_new, unpaired) Then รายการแสดงครบทุกแถวด้วยข้อความ/suffix เดิม, search กรองได้, เลือกแถว diff แล้วเติมทั้งสอง pane, `Open in main window` เรียก `_show_in_main`, และ **ไม่มี** widget แถบนับจำนวนตามสถานะ (status count chips) เพิ่มเข้ามา (ข้อความสรุปจำนวนเดิมยังอยู่)
+- AC-12 [T]: Given `FolderResultDialog` ด้วย `fres` สังเคราะห์ครบสถานะ (diff, same, error, only_old, only_new, unpaired) Then หัว dialog เป็น `Folder comparison results` [แก้ 2026-12-22] และ รายการแสดงครบทุกแถวด้วยข้อความ/suffix เดิม, search กรองได้, เลือกแถว diff แล้วเติมทั้งสอง pane, `Open in main window` เรียก `_show_in_main`, และ **ไม่มี** widget แถบนับจำนวนตามสถานะ (status count chips) เพิ่มเข้ามา (ข้อความสรุปจำนวนเดิมยังอยู่)
 - AC-13 [T]: Given `_set_busy(True)` Then Compare disabled, Cancel enabled; `_set_busy(False)` กลับกัน (Compare กลับเป็น enabled เฉพาะเมื่อ path ครบตาม AC-31); ปุ่ม Export ทุกจุดเป็น disabled เมื่อ `result` เป็น None หรือ total==0 หรือ busy และ enabled เมื่อมี diff
 - AC-14 [T]: Given worker thread When `_run_bg` ทำงานด้วย func ทดสอบ Then ไม่มีการเรียก widget/`tk.Variable` จาก thread อื่น (func อ่านแค่ snapshot, ผลกลับผ่าน `_q`; code-reviewer ตรวจ closure ของ worker ไม่มี `.get()`/`.set()` ของ widget)
 - AC-15 [T]: Given `_render_results` กับผลตัวอย่าง (มี diff / ไม่มี diff) Then ทุกแท็บถูกเติม, `diff_count_var` ข้อความเดิม, `header_note_var` แสดงเมื่อ header ต่าง, encoding info เขียวเมื่อ encoding เท่ากันและเหลืองเมื่อต่าง, `_clear_results` ล้างทุกอย่างและตั้ง status "Ready"
@@ -106,13 +111,13 @@
 - AC-17 [T]: Given ใส่ข้อความสถานะ progress/done/cancelled/error ลง `_q` เมื่อ `_poll_queue` ทำงาน Then status/progress อัปเดตและ `_busy` กลับเป็น False เหมือนเดิม (mock messagebox)
 
 **กลุ่ม 3: Layout แบบ B**
-- AC-18 [T]: Given หน้าต่างหลักที่ minsize 1000x700 และขนาด ~1161x652 (จอ 1366x768) Then ไม่มี `tk.Canvas` ที่ห่อ UI ทั้งหน้า และ Compare, Cancel, status bar, progress bar มี `winfo_ismapped()` และอยู่ในพื้นที่หน้าต่าง (`winfo_rooty + height <= root bottom`) ทั้งตอน Options ยุบและกาง
+- AC-18 [T]: Given หน้าต่างหลักที่ minsize 1000x700 และขนาด ~1161x652 (จอ 1366x768) Then ไม่มี `tk.Canvas` ที่ห่อ UI ทั้งหน้า และ Compare, Cancel, status bar, progress bar มี `winfo_ismapped()` และอยู่ในพื้นที่หน้าต่าง (`winfo_rooty + height <= root bottom`) ทั้งตอน Options ยุบและกาง [แก้ 2026-12-22: ตอน idle Cancel และ progress bar **ไม่ map**; ตอน busy map ทั้งคู่และอยู่ในหน้าต่างแม้ status ยาว -- ดู AC-65]
 - AC-19 [T]: Given ผลลัพธ์แสดงอยู่ When ขยายหน้าต่าง Then `notebook` สูงขึ้น (ไม่ตายตัว `height=14/16`) และ status bar ยังติดขอบล่าง
-- AC-20 [T]: Given เปิดแอปใหม่ (สร้าง `TextComparisonApp`) Then หน้าเริ่มต้นแสดงเฉพาะ mode selector, ช่อง path + Browse, ปุ่ม "Options - N active" และ Compare; ส่วน Options (Compare+Columns / Sort / Filter / Encoding+Output) ไม่ถูก map (`winfo_ismapped()` False) และไม่มีแท็บผลลัพธ์/แถบสรุปให้เห็นก่อนมีผล หรือแสดงเป็นสถานะว่างตามที่ architect ออกแบบ
+- AC-20 [T]: Given เปิดแอปใหม่ (สร้าง `TextComparisonApp`) Then หน้าเริ่มต้นแสดงเฉพาะ mode selector, ช่อง path + Browse, ปุ่ม "Options - N active" และ Compare; ส่วน Options (Compare+Columns / Sort / Filter / Encoding+Output) ไม่ถูก map (`winfo_ismapped()` False) และไม่มีแท็บผลลัพธ์/แถบสรุปให้เห็นก่อนมีผล หรือแสดงเป็นสถานะว่างตามที่ architect ออกแบบ [แก้ 2026-12-22: Cancel/progress ไม่ map ตอน idle]
 - AC-21 [T]: Given Options ยุบ When ตั้งตัวเลือกให้ไม่ใช่ default (เช่น sort number desc, filter 2 ข้อ) Then บรรทัดสรุปและเลข N ใน "Options - N active" แสดงค่าตรงกับตัวแปรเดิมทันที และกลับเป็นข้อความ default/N=0 เมื่อตั้งคืน default
 - AC-22 [T]: Given ปุ่ม Export ทุกจุด Then เรียก `_export_excel` เดียวกัน (ไม่มี logic ซ้ำ) และ `_export_excel` ยังมี guard "Run a comparison first." เดิม
 - AC-23 [T]: Given หน้าต่างหลัก, FolderResultDialog, FilterConfigDialog When walk widget tree Then ไม่มี literal `font=("Arial", ...)` กระจาย, ใช้ฟอนต์ Segoe UI / Consolas จากค่าคงที่/style กลาง, ใช้ชุดสีธีมสว่างเดียวกัน (FolderResultDialog ไม่มีสีธีมมืดเดิม #34495E/#2C3E50/#8E44AD), และไม่มี emoji ในข้อความปุ่ม/แท็บ
-- AC-24 [T]: Given `FilterConfigDialog` ก่อนเลือกแถว Then Update และ Delete disabled; หลังเลือกแถว enabled; เปลี่ยนชนิด filter แล้ว label/placeholder ของช่อง pattern เปลี่ยนตามชนิด; `resizable` True; ยังเป็น modal (`grab_current`)
+- AC-24 [T]: Given `FilterConfigDialog` ก่อนเลือกแถว Then Update และ Delete disabled; หลังเลือกแถว enabled; เปลี่ยนชนิด filter แล้ว label/placeholder ของช่อง pattern เปลี่ยนเป็นข้อความตาม C2 ของแต่ละชนิด [แก้ 2026-12-22]; `resizable` True; ยังเป็น modal (`grab_current`)
 - AC-25 [T]: Given เปิดและปิดหน้าต่างทั้งสามแบบบน root ซ่อน Then ไม่มี exception; ปิดหน้าต่างหลักระหว่าง busy ยังตั้ง `_cancel` และ `destroy` ได้ (`_on_closing` เดิม)
 - AC-26 [T]: Given `_render_results` ด้วยผลที่มี changed/removed/added Then `diff_tree` กำหนด tag ตามชนิดแถว (changed/removed/added) ครบ และทุกแถวที่ถูกใส่มี tag ตามชนิดของมัน (ระบายทั้งแถวผ่าน `tag_configure` ไม่ใช่รายช่อง) พร้อม background/foreground ใน tag_configure ไม่ว่าง
 
@@ -129,7 +134,7 @@
 
 **กลุ่ม 5: ตรวจด้วยตา [V] (ตรวจบน exe ที่ build ใหม่ด้วย)**
 - AC-36 [V]: เปิดแอปที่ 1366x768 และ 1920x1080 และ DPI scaling 125%/150% (Windows): ไม่มีข้อความถูกตัด, ปุ่มไม่ซ้อนทับ, ตัวอักษรอ่านได้ ทั้งหน้า B1, B2, B3, FolderResultDialog, FilterConfigDialog
-- AC-37 [V]: flow เต็ม: เลือกสองไฟล์ -> Compare -> ผลเต็มจอ -> ดูทั้ง 5 แท็บ -> Next/Prev -> Find -> Copy -> Export Excel -> Change files & options -> Compare again -> Clear ได้โดยไม่ต้อง scroll หน้าหลัก
+- AC-37 [V]: flow เต็ม: เลือกสองไฟล์ -> Compare -> ผลเต็มจอ -> ดูทั้ง 6 แท็บ -> Next/Prev -> Find -> Copy -> Export Excel -> Change files & options -> Compare again -> Clear ได้โดยไม่ต้อง scroll หน้าหลัก
 - AC-38 [V]: flow โฟลเดอร์ทั้งสองโหมด -> Folder Results -> เลือกไฟล์ -> Open in main window ได้ครบ และรู้สถานะแต่ละไฟล์โดยไม่พึ่งสีอย่างเดียว
 - AC-39 [V]: flow Sort + Filter (เพิ่ม/แก้/ลบ filter, Match All/Any ที่หน้าหลัก) -> Compare ผลตรงกับเวอร์ชันเดิมบนไฟล์ตัวอย่างเดียวกัน
 - AC-40 [V]: ระหว่างรัน (ไฟล์ใหญ่) เห็น progress/status ตลอด, กด Cancel ได้, หน้าจอไม่ค้าง
@@ -156,11 +161,29 @@
 - AC-56 [T]: Given git When ตรวจ Then `robot_tests/results/` ไม่ถูก commit -- ข้อกำหนดให้ developer เพิ่ม `.gitignore` (เสนอ `robot_tests/results/` ใน `text_compare/.gitignore`; spec นี้ไม่แก้ไฟล์นอก `docs/spec.md` เอง) และตรวจว่า `git status`/`git check-ignore robot_tests/results/log.html` ยืนยันว่าถูก ignore
 - AC-57 [R]: Given AC-28 ถึง AC-35 (พฤติกรรมใหม่ 3 ข้อ) Then Robot suite ไม่แทน pytest ที่มีอยู่ -- `python -m pytest tests -q` ยังต้องผ่านเหมือนเดิม และ [V] AC-36 ถึง AC-42 ยังต้องตรวจด้วยตาบน exe
 
-รวม 57 AC (T = 37, V = 7, R = 13)
+**กลุ่ม 7: ตรงตาม mockup (เพิ่ม 2026-12-22; ตาม design §12 / T16-T19)**
+- AC-36 ถึง AC-42 [V]: ถือว่าครอบคลุมจอทั้ง 6 แท็บและ dialog ตามที่ตกลงกันนี้
+- AC-58 [T]: ค่า `FONT_*`/`COLOR_*` ตรงกับ token ใน design §12.1 และฟอนต์ semibold ใช้ "Segoe UI Semibold" (หรือ bold เมื่อเครื่องไม่มีฟอนต์นี้)
+- AC-59 [T]: `rounded_png` คืน PNG ขนาดที่ขอ ซึ่งพิกเซลมุมโปร่ง/กึ่งโปร่งตาม radius ขอบเป็นสีที่ขอเฉพาะด้านที่ระบุ และ dash เป็นลาย on/off
+- AC-60 [T]: `apply_app_style` สร้าง image element ของ ปุ่ม, Entry, Combobox, Spinbox, แท็บ, หัวตาราง, segment และ badge ครบทุก state (§12.2) โดยขนาดภาพ scale ตาม `ui_scale` และเรียกซ้ำบน root เดิมได้โดยไม่ error
+- AC-61 [T]: ปุ่ม mode 3 ตัวใช้ style Left/Mid/Right `.Mode.Toolbutton` วางติดกัน และค่า `folder_mode`/`folder_scope` ยังเป็นไปตาม AC-10
+- AC-62 [T]: `options_badge` เป็น label แยก ข้อความ `"N active"` ตรงกับ `summarize_options` และคลิกแล้ว toggle; `options_toggle_btn` ข้อความ `"▸ Options"`/`"▾ Options"` และสลับ style Toggle/ToggleOn
+- AC-63 [T]: แท็บที่ 6 "Statistics" แสดงข้อความเดียวกับ `_char_statistics_text()` เติมเฉพาะเมื่อเปิดแท็บ และล้างเมื่อ render ใหม่หรือ Clear; ปุ่ม Statistics เปิดแท็บนี้ และไม่มีผลแล้วขึ้นข้อความเดิม
+- AC-64 [T]: input card อยู่กลางและกว้างไม่เกิน 880×s (ยุบ) หรือ 1040×s (กาง) คลาดได้ ±1 px; ตอนกางช่องไฟล์สองช่องอยู่แถวเดียวกันกว้างเท่ากัน และตอนยุบซ้อนกัน; label อยู่เหนือ field
+- AC-65 [T]: idle ไม่ map Cancel/progress; busy map ทั้งคู่และอยู่ในหน้าต่างแม้ status ยาว; จบงานแล้ว progress ยังอยู่และ Cancel ซ่อน
+- AC-66 [T]: placeholder ในช่อง path เป็น overlay label ซึ่ง `old_file_path`/`new_file_path` ยังว่าง และ Compare ยัง disabled
+- AC-67 [T]: collapsed bar มีตัวคั่น "|" และ encoding เป็นข้อความ muted ไม่มีพื้นสี; results bar ใช้ style ตาม §12.5 และมีปุ่ม D5 ครบ
+- AC-68 [T]: dialog ทั้งสองใช้ token ของ §12.6/§12.7 ไม่มี chips และไม่มี Match และ Update/Delete disabled จนกว่าจะเลือกแถว
+- AC-69 [R]: harness ของ T19 สร้างภาพคู่ mockup/แอปของ 5 จอที่ขนาด logical ตาม mockup (คิด DPI แล้ว) ลงใน `robot_tests/results/visual/`
+- AC-70 [V]: checklist ต่อจอใน T19 ผ่านทุกข้อ และผู้ใช้อนุมัติภาพคู่
+
+รวม 70 AC (T = 48, V = 8, R = 14)
 
 ## คำถามที่ยังเปิดอยู่
 - Q9: คำสั่ง build exe ของ PyInstaller ที่ใช้ (ไม่มี `.spec` ใน repo) และให้ agent build เองหรือไม่ -- ให้ถามผู้ใช้ตอนจะ build
-- Q11 (ข้อสังเกตจำนวนแท็บ): ผู้ใช้ระบุ "Notebook 6 แท็บ" แต่โค้ดจริงมี 5 แท็บ (บรรทัด 1363-1461; Statistics เป็น dialog ไม่ใช่แท็บ) spec นี้ถือว่า "เท่าเดิม" = 5 แท็บ ถ้าตั้งใจให้มีแท็บที่ 6 ต้องแจ้งก่อน (จะเป็นฟีเจอร์ใหม่)
+- Q11: **ปิดแล้ว 2026-12-22** ผู้ใช้เลือก 6 แท็บ (Statistics เป็นแท็บที่ 6) -- ดู AC-5, AC-63
+- Q13: C1-C8 (design §12.10) -- **ปิดแล้ว: ผู้ใช้ยืนยัน 2026-12-23** C1 radius dialog 6/8 ตาม mockup; C2 ข้อความ UI ตาม mockup (ล็อกใน AC-5/10/24); C3-C8 ยืนยันแล้วตามค่าด้านล่าง: C3 ตัวเลข stats bar เป็น 600; C4 encoding ใน collapsed bar เป็น muted ไม่มีพื้นสี (AC-67); C5 checkbox/radio วัดจาก PNG; C6 state hover/pressed/focus/selected ตาม design; C7 ไม่ใช้ SideBySide.dc.html; C8 แสดง "N%" ข้าง progress
+- Q14 (**ปิดแล้ว 2026-12-23**): ผู้ใช้ชี้ขาด FolderResultDialog **ไม่มี chips** สรุปสถานะ -- คง AC-12 และ AC-68 ตามเดิม, หัวไฟล์แก้ให้ตรงแล้ว; T18b ทำต่อได้
 - Q12 (ช่องว่างที่ requirement ไม่ครอบคลุม; spec ระบุค่าเริ่มต้นที่เสนอ ผู้ใช้แก้ได้):
   - (ก) โหมดโฟลเดอร์: compare สำเร็จแล้วผลอยู่ใน FolderResultDialog -- ให้ส่วน input/options ยุบด้วยหรือไม่ (เสนอ: ยุบเหมือนโหมดไฟล์เมื่อ "done" สำเร็จ และ collapsed bar แสดงชื่อโฟลเดอร์แทนชื่อไฟล์)
   - (ข) กด "Clear Results": ให้ส่วน input/options กางกลับหรือไม่ (เสนอ: กางกลับ เพราะไม่มีผลให้ดูแล้ว)
