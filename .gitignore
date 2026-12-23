@@ -5,3 +5,8 @@ robot_tests/results/
 output.xml
 log.html
 report.html
+
+# PyInstaller output
+dist/
+build/
+*.spec
