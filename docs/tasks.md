@@ -17,3 +17,7 @@ T1–T20 เสร็จทั้งหมด (T13: build exe ด้วย `pyin
   - G4 ยอดสรุปโหมดคอลัมน์นับจากแถวที่ตารางแสดง: `compare_with_row_stats` / `displayed_stats` (`count_changes`/`compare_files` และ golden คงค่าเดิม)
 
   - หมายเหตุ: แก้บั๊ก OUTPUT row ล้นแผงหลังสลับ Encoding mode ที่ ~1000 px แล้ว (idle job ที่ update_idletasks ก่อนวัด, cancel ใน _cancel_layout_jobs); suite เต็ม 932 passed, 2 skipped. เป็นบั๊กข้อสุดท้ายที่ทราบ รอ qa-tester ยืนยัน
+- [x] P-CharTab (qa-tester ผ่าน: suite เต็ม 1015 passed, 2 skipped; golden ตรวจซ้ำกับ a2915ea ตรง): แท็บ Character changes ไม่ค้าง UI กับไฟล์บรรทัดยาว
+  - ผลเล็ก (`char_tab_run_inline`: ไม่มีบรรทัด >= 200 ตัว, งานรวม <= `CHAR_TAB_INLINE_WORK` 200,000, แถวต่าง <= `CHAR_TAB_INLINE_ROWS` 5,000) เติมทันทีหลัง Compare; ที่เหลือคำนวณใน worker เมื่อเปิดแท็บครั้งแรก (`_fill_character_tab`, `char_change_segments`, queue kind "charchg") แล้วเติมทีละช่วง (`_insert_character_slice`)
+  - ข้อความ/สีเหมือน commit a2915ea · test ใหม่: tests/test_charchg_worker.py + tests/golden/char_tab.json
+  - ยังค้างนอกขอบเขต: `_display_side_by_side` ยังค้าง UI หลัง Compare กับไฟล์บรรทัดยาว (154 บรรทัด x 20,000 ตัว: แก้กระจาย 200 จุด/บรรทัด ~3.5 วินาที, ต่างกันทั้งบรรทัด ~74 วินาที)

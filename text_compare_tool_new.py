@@ -1619,6 +1619,12 @@ class TextComparisonApp:
         self._stats_gen = 0
         self._stats_running = False
         self._stats_cancel = threading.Event()
+        # same scheme for the Character changes tab; _charchg_job is the pending "insert the next slice" timer
+        self._charchg_for = None
+        self._charchg_gen = 0
+        self._charchg_running = False
+        self._charchg_cancel = threading.Event()
+        self._charchg_job = None
         self._create_ui()
         # Add proper window close protocol
         self.root.protocol("WM_DELETE_WINDOW", self._on_closing)
@@ -1627,6 +1633,7 @@ class TextComparisonApp:
     def _on_closing(self):
         self._cancel.set()
         self._stats_cancel.set()
+        self._stop_charchg_worker()
         self._cancel_layout_jobs()
         try:
             self.root.after_cancel(self._after_id)
@@ -2485,7 +2492,8 @@ class TextComparisonApp:
         right_frame.grid_rowconfigure(0, weight=1)
         right_frame.grid_columnconfigure(0, weight=1)
 
-        char_frame = self._tab_frame("Character changes")
+        # filled at once for small results, else when the tab is first opened (see _fill_character_tab)
+        char_frame = self.char_frame = self._tab_frame("Character changes")
         ct = self._tab_toolbar(char_frame)
         ttk.Label(ct, text="Character-level analysis of modified lines:", style="Card.TLabel").pack(side=tk.LEFT)
         self._tab_button(ct, "Statistics", self._show_char_statistics, side=tk.RIGHT)
@@ -2766,6 +2774,8 @@ class TextComparisonApp:
                     self._status(msg[1], msg[2])
                 elif kind == "stats":
                     self._on_stats_ready(*msg[1:])
+                elif kind == "charchg":
+                    self._on_charchg_ready(*msg[1:])
                 elif kind == "done":
                     self._set_busy(False)
                     try:
@@ -2955,7 +2965,7 @@ class TextComparisonApp:
         self._display_unified_diff(res)
         self.root.update_idletasks()
         self._display_side_by_side(res)
-        self._update_character_diff_tab(res)
+        self._reset_character_tab(res)
         self._update_encoding_info_display(res)
         self._update_results_bar(res)
         self._reset_statistics_tab()
@@ -3182,31 +3192,81 @@ class TextComparisonApp:
             widget.config(state=tk.DISABLED)
 
     def _update_character_diff_tab(self, res):
+        """Compute and show the tab at once, on the main thread (small results only, see char_tab_run_inline)."""
+        self._set_character_text(char_change_segments(res))
+
+    def _set_character_text(self, segs):
         w = self.char_diff_text
         w.config(state=tk.NORMAL)
         w.delete("1.0", tk.END)
-        st, o = res["stats"], res["opts"]
-        segs = [("🔤 CHARACTER-LEVEL ANALYSIS\n" + "=" * 50 + "\n\n", "")]
-        pairs = list(islice(iter_changed_pairs(res), MAX_CHAR_TAB))
-        if not pairs:
-            segs.append(("No modified lines to analyse"
-                         + (f" ({st['removed']:,} removed / {st['added']:,} added lines only)." if st["total"] else "."), ""))
-        for n, (_, onum, nnum, old, new) in enumerate(pairs, 1):
-            rem, add, partial, _ = char_changes(old, new)  # same counting as the Statistics tab
-            ls, rs = char_segments(old[:2000], new[:2000])
-            segs.append((f"📍 Change {n}  (old line {onum} → new line {nnum})\n", "line_number"))
-            segs.append(("❌ Original: ", ""))
-            segs += [(t, "" if g == "removed_line" else g) for t, g in ls]
-            segs.append(("\n✅ New:      ", ""))
-            segs += [(t, "" if g == "added_line" else g) for t, g in rs]
-            note = "  (long line compared only in part: counts are approximate)" if partial else ""
-            if max(len(old), len(new)) > 2000:
-                note += "  (text above shows the first 2,000 characters)"
-            segs.append((f"\n📊 +{len(add)} chars, -{len(rem)} chars{note}\n" + "-" * 40 + "\n\n", ""))
-        if st["changed"] > MAX_CHAR_TAB:
-            segs.append((f"… first {MAX_CHAR_TAB} of {st['changed']:,} modified lines shown …\n", "hunk_header"))
         self._bulk_insert(w, segs)
         w.config(state=tk.DISABLED)
+
+    def _reset_character_tab(self, res=None):
+        """Drop what the tab shows (and any running calculation); fill it right away when res is small."""
+        self._stop_charchg_worker()
+        self._charchg_for = None
+        if res is not None and char_tab_run_inline(res):
+            self._update_character_diff_tab(res)
+            self._charchg_for = res
+        else:
+            # a selected tab is refilled by the idle _on_tab_changed that _reset_statistics_tab schedules
+            self._set_character_text([])
+
+    def _stop_charchg_worker(self):
+        """Drop any running calculation or insertion: its result is ignored and the worker stops early."""
+        self._charchg_cancel.set()
+        self._charchg_cancel = threading.Event()
+        self._charchg_gen += 1
+        self._charchg_running = False
+        if self._charchg_job:
+            self.root.after_cancel(self._charchg_job)
+            self._charchg_job = None
+
+    def _fill_character_tab(self):
+        # large results: computed in a worker when the tab is first shown, cached per result; they arrive
+        # as a "charchg" queue message tagged with _charchg_gen
+        res = self.result
+        if res is None or self._charchg_for is res or self._charchg_running:
+            return
+        gen, cancel = self._charchg_gen, self._charchg_cancel
+        self._charchg_running = True
+        self._set_character_text([("Calculating...", "")])
+
+        def worker():
+            try:
+                segs = char_change_segments(res, cancel)
+            except Exception as e:
+                traceback.print_exc()
+                segs = [(f"Character changes failed: {e}", "")]
+            if segs is not None:
+                self._q.put(("charchg", gen, res, segs))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_charchg_ready(self, gen, res, segs):
+        if gen != self._charchg_gen:
+            return  # a newer result (or a clear) replaced the one this worker analysed
+        self._set_character_text([])
+        self._insert_character_slice(res, segs, 0)
+
+    def _insert_character_slice(self, res, segs, pos):
+        """Insert segs[pos:] a slice at a time: very different long lines give over 100,000 coloured pieces."""
+        self._charchg_job = None
+        w = self.char_diff_text
+        end = time.perf_counter() + CHAR_TAB_SLICE_SECONDS
+        w.config(state=tk.NORMAL)
+        while True:  # at least one step, however late this runs
+            self._bulk_insert(w, segs[pos:pos + 400])
+            pos += 400
+            if pos >= len(segs) or time.perf_counter() >= end:
+                break
+        w.config(state=tk.DISABLED)
+        if pos < len(segs):
+            self._charchg_job = self.root.after(5, self._insert_character_slice, res, segs, pos)
+        else:
+            self._charchg_running = False
+            self._charchg_for = res
 
     def _goto_next_diff(self):
         if not self.diff_blocks:
@@ -3276,8 +3336,11 @@ class TextComparisonApp:
 
     def _on_tab_changed(self, event=None):
         try:
-            if self.notebook.select() == str(self.stats_frame):
+            tab = self.notebook.select()
+            if tab == str(self.stats_frame):
                 self._fill_statistics_tab()
+            elif tab == str(self.char_frame):
+                self._fill_character_tab()
         except tk.TclError:
             pass
 
@@ -3445,7 +3508,7 @@ class TextComparisonApp:
         self.result = None
         self.diff_blocks = []
         self.current_diff_index = -1
-        for tw in (self.summary_text, self.unified_text, self.left_text, self.right_text, self.char_diff_text):
+        for tw in (self.summary_text, self.unified_text, self.left_text, self.right_text):
             tw.config(state=tk.NORMAL)
             tw.delete("1.0", tk.END)
             tw.config(state=tk.DISABLED)
@@ -3459,6 +3522,7 @@ class TextComparisonApp:
         for v in (self.res_total_var, self.res_changed_var, self.res_removed_var, self.res_added_var,
                   self.res_time_var):
             v.set("")
+        self._reset_character_tab()
         self._reset_statistics_tab()
 
 
@@ -4288,6 +4352,72 @@ def char_statistics_text(res, cancel=None):
         lines.append(f"\n(very long changed lines compared only in part: {partial_lines:,}; "
                      "the character counts are approximate)")
     return "\n".join(lines)
+
+
+# Character changes tab: largest matching work (old x new characters, summed over the pairs shown) done on the
+# main thread. Results above it, or with a long line, are computed in a worker when the tab is opened.
+CHAR_TAB_INLINE_WORK = 200_000  # about 20-50 ms, 0.1 second for repetitive lines
+CHAR_TAB_INLINE_ROWS = 5000  # differing lines to walk through to find the changed pairs
+CHAR_TAB_SLICE_SECONDS = 0.03  # inserting a worker result blocks the event loop about this long at a time
+
+
+def char_tab_run_inline(res):
+    """True when the Character changes tab is cheap enough to fill on the main thread."""
+    al, bl, col = res["A"].lines, res["B"].lines, res["opts"]["col_delim"]
+    pairs = rows = work = 0
+    for tag, i1, i2, j1, j2 in res["ops"]:
+        if tag == "equal":
+            continue
+        rows += i2 - i1 + j2 - j1
+        if rows > CHAR_TAB_INLINE_ROWS:
+            return False
+        if tag != "replace" or (not col and i2 - i1 != j2 - j1):
+            continue
+        old, new = [len(s) for s in al[i1:i2]], [len(s) for s in bl[j1:j2]]
+        if not col:
+            old, new = old[:MAX_CHAR_TAB - pairs], new[:MAX_CHAR_TAB - pairs]
+            pairs += len(old)
+        if max(old + new) >= STAT_LONG_LINE:
+            return False
+        # column mode compares every line with every other to pair them (_align_block), empty ones too
+        work += sum(x + 1 for x in old) * sum(y + 1 for y in new) if col else sum(x * y for x, y in zip(old, new))
+        if work > CHAR_TAB_INLINE_WORK:
+            return False
+        if pairs >= MAX_CHAR_TAB:
+            break
+    return True
+
+
+def char_change_segments(res, cancel=None):
+    """(text, tag) pieces of the Character changes tab. No Tk: safe to run in a worker thread.
+
+    Returns None when cancel (a threading.Event) is set part way through."""
+    st = res["stats"]
+    segs = [("🔤 CHARACTER-LEVEL ANALYSIS\n" + "=" * 50 + "\n\n", "")]
+    pairs = list(islice(iter_changed_pairs(res), MAX_CHAR_TAB))
+    if not pairs:
+        segs.append(("No modified lines to analyse"
+                     + (f" ({st['removed']:,} removed / {st['added']:,} added lines only)." if st["total"] else "."), ""))
+    for n, (_, onum, nnum, old, new) in enumerate(pairs, 1):
+        if cancel is not None and cancel.is_set():
+            return None
+        try:
+            rem, add, partial, _ = char_changes(old, new, cancel)  # same counting as the Statistics tab
+        except Cancelled:
+            return None
+        ls, rs = char_segments(old[:2000], new[:2000])
+        segs.append((f"📍 Change {n}  (old line {onum} → new line {nnum})\n", "line_number"))
+        segs.append(("❌ Original: ", ""))
+        segs += [(t, "" if g == "removed_line" else g) for t, g in ls]
+        segs.append(("\n✅ New:      ", ""))
+        segs += [(t, "" if g == "added_line" else g) for t, g in rs]
+        note = "  (long line compared only in part: counts are approximate)" if partial else ""
+        if max(len(old), len(new)) > 2000:
+            note += "  (text above shows the first 2,000 characters)"
+        segs.append((f"\n📊 +{len(add)} chars, -{len(rem)} chars{note}\n" + "-" * 40 + "\n\n", ""))
+    if st["changed"] > MAX_CHAR_TAB:
+        segs.append((f"… first {MAX_CHAR_TAB} of {st['changed']:,} modified lines shown …\n", "hunk_header"))
+    return segs
 
 
 def main():
