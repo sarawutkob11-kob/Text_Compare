@@ -163,7 +163,6 @@ class VisualFidelityKeywords:
             app.old_file_path.set(r"D:\exports\loan_balance_20261101.csv")  # never opened (no Compare)
             if screen == "options":
                 app.new_file_path.set(r"D:\exports\loan_balance_20261201.csv")
-                app.options_toggle_btn.invoke()
         else:
             old, new = self._make_results_files()
             app.filter_configs = []

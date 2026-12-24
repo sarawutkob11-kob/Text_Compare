@@ -5,9 +5,9 @@ Test Setup        เปิดโปรแกรม
 Test Teardown     ปิดโปรแกรม
 
 *** Test Cases ***
-เปิดใหม่ Options ไม่แสดง และ Compare กดไม่ได้
+เปิดใหม่ Options แสดงอยู่ และ Compare กดไม่ได้
     [Documentation]    โฟลว์ 1 (AC-46)
-    ส่วนต้องไม่มองเห็น    options_panel
+    ส่วนต้องมองเห็น    options_panel
     ปุ่มต้องกดไม่ได้    compare_btn
     ตัวแปรต้องเป็น    status_var    Ready
     ถ่ายภาพหน้าจอ    เปิดโปรแกรมใหม่

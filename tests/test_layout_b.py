@@ -135,9 +135,14 @@ class TestPackOrder:
     def test_status_bar_side_bottom(self, app):
         assert app._status_frame.pack_info()["side"] == "bottom"
 
-    def test_results_area_fills_and_expands(self, app):
+    def test_results_area_fills_and_expands(self, app, tmp_path):
         info = app.results_area.pack_info()
-        assert info["fill"] == "both" and int(info["expand"]) == 1
+        assert info["fill"] == "both"
+        # idle: the always-visible Options card takes the free space, results_area does not expand
+        assert int(info["expand"]) == 0
+        assert int(app.input_card.pack_info()["expand"]) == 1
+        render(app, tmp_path)
+        assert int(app.results_area.pack_info()["expand"]) == 1
 
     def test_status_bar_contents(self, app):
         assert app.cancel_btn.master is app._status_frame
@@ -177,7 +182,8 @@ class TestPackOrder:
 class TestIdleMapping:
     def test_idle_widgets_mapped(self, app):
         show_offscreen(app)
-        assert app.results_placeholder.winfo_ismapped()
+        assert not app.results_placeholder.winfo_ismapped()  # the Options card fills the idle window
+        assert app.options_panel.winfo_ismapped()
         assert app._status_frame.winfo_ismapped()
         assert app.compare_btn.winfo_ismapped()
 
@@ -215,6 +221,7 @@ class TestIdleMapping:
 class TestResize:
     def test_notebook_grows_with_window(self, app, tmp_path):
         render(app, tmp_path)
+        keep_panel_hidden(app)
         show_offscreen(app, 1100, 760)
         h1 = app.notebook.winfo_height()
         assert h1 > 1
@@ -428,7 +435,8 @@ class TestClearAndFolder:
         show_offscreen(app)
         assert app.status_var.get() == "Ready"
         assert app.result is None and app.folder_result is None
-        assert app.results_placeholder.winfo_ismapped()
+        assert not app.results_placeholder.winfo_ismapped()  # idle again: the card fills the window
+        assert app.options_panel.winfo_ismapped()
         assert not app.notebook.winfo_ismapped()
         assert not app.results_bar.winfo_ismapped()
         assert app.encoding_info_frame.winfo_manager() == ""
@@ -479,7 +487,7 @@ class TestClearAndFolder:
         app._clear_results()
         show_offscreen(app)
         assert not app.results_bar.winfo_ismapped()
-        assert app.results_placeholder.winfo_ismapped()
+        assert not app.results_placeholder.winfo_ismapped()  # idle again: the card fills the window
         assert "disabled" in app.folder_btn.state()
 
 
@@ -503,7 +511,8 @@ class TestRefreshCalls:
         res = m.compare_files(app._snapshot_options(), threading.Event())
         app._render_results(res)
         show_offscreen(app)
-        assert app.results_placeholder.winfo_ismapped()
+        assert not app.notebook.winfo_ismapped()  # no result set: still the idle layout
+        assert app.options_panel.winfo_ismapped()
 
 
 # --------------------------------------------------------------------------- carried over from T3
@@ -544,6 +553,12 @@ def status_widgets(app):
             ]
 
 
+def keep_panel_hidden(app):
+    """These tests check the notebook grows with the window; above ~910 px the options panel appears and takes
+    room on purpose (MIN_NOTEBOOK_WITH_OPTIONS), so pin the panel hidden to test the growth itself."""
+    app.MIN_NOTEBOOK_WITH_OPTIONS = 10 ** 6
+
+
 def resize(app, w, h):
     app.root.geometry(f"{w}x{h}+-3000+-3000")
     app.root.update()
@@ -569,38 +584,19 @@ def tk_errors(app):
 
 class TestAC18WidgetsInsideWindow:
     @pytest.mark.parametrize("size", SIZES)
-    def test_idle_options_collapsed(self, app, size):
+    def test_idle_options_panel_shown(self, app, size):
         show_offscreen(app, *size)
-        assert app._options_expanded is False
-        inside(app, app.compare_btn, "Compare")
-        for name, w in status_widgets(app):
-            inside(app, w, name)
-
-    @pytest.mark.parametrize("size", SIZES)
-    def test_idle_options_expanded(self, app, size):
-        show_offscreen(app, *size)
-        app._toggle_options()
-        app.root.update()
         assert app.options_panel.winfo_ismapped()
         inside(app, app.compare_btn, "Compare")
         for name, w in status_widgets(app):
             inside(app, w, name)
 
     @pytest.mark.parametrize("size", SIZES)
-    def test_with_results_options_collapsed(self, app, tmp_path, size):
+    def test_with_results_options_panel_shown(self, app, tmp_path, size):
         render(app, tmp_path)
         show_offscreen(app, *size)
         assert app.notebook.winfo_ismapped()
-        inside(app, app.compare_btn, "Compare")
-        for name, w in status_widgets(app):
-            inside(app, w, name)
-
-    @pytest.mark.parametrize("size", SIZES)
-    def test_with_results_options_expanded(self, app, tmp_path, size):
-        render(app, tmp_path)
-        show_offscreen(app, *size)
-        app._toggle_options()
-        app.root.update()
+        assert not app.options_panel.winfo_ismapped()  # window too short for panel + MIN_NOTEBOOK_WITH_OPTIONS: hidden
         inside(app, app.compare_btn, "Compare")
         for name, w in status_widgets(app):
             inside(app, w, name)
@@ -615,18 +611,6 @@ class TestAC18WidgetsInsideWindow:
             inside(app, w, name)
         inside(app, app.compare_again_btn, "Compare again")
         inside(app, app.change_btn, "Change files & options")
-
-    @pytest.mark.parametrize("size", SIZES)
-    def test_input_collapsed_with_options_flag_expanded(self, app, tmp_path, size):
-        # the Options flag is independent of input collapse (design 5.7): status bar must still fit
-        render(app, tmp_path)
-        app._toggle_options()
-        app._last_run = "file"
-        app._refresh_results_view()
-        app._collapse_input()
-        show_offscreen(app, *size)
-        for name, w in status_widgets(app):
-            inside(app, w, name)
 
     def test_expand_back_after_collapse_keeps_compare_inside(self, app, tmp_path):
         collapse_after_compare(app, tmp_path)
@@ -667,6 +651,7 @@ class TestAC18WidgetsInsideWindow:
 class TestAC19NotebookGrows:
     def test_grows_when_window_enlarged(self, app, tmp_path):
         render(app, tmp_path)
+        keep_panel_hidden(app)
         show_offscreen(app, 1100, 760)
         h1 = app.notebook.winfo_height()
         assert h1 > 1
@@ -677,6 +662,7 @@ class TestAC19NotebookGrows:
 
     def test_grows_from_minimum_size(self, app, tmp_path):
         render(app, tmp_path)
+        keep_panel_hidden(app)
         show_offscreen(app, 1000, 700)
         h1 = app.notebook.winfo_height()
         resize(app, 1400, 1000)
@@ -684,6 +670,7 @@ class TestAC19NotebookGrows:
 
     def test_each_enlarging_step_increases_height(self, app, tmp_path):
         render(app, tmp_path)
+        keep_panel_hidden(app)
         show_offscreen(app, 1000, 800)
         heights = [app.notebook.winfo_height()]
         for h in (860, 920, 980):  # Windows clamps a window to ~the screen height (960 px on this machine)
@@ -693,6 +680,7 @@ class TestAC19NotebookGrows:
 
     def test_shrinking_reduces_height_again(self, app, tmp_path):
         render(app, tmp_path)
+        keep_panel_hidden(app)
         show_offscreen(app, 1400, 1000)
         big = app.notebook.winfo_height()
         resize(app, 1100, 760)
@@ -714,6 +702,7 @@ class TestAC19NotebookGrows:
 
     def test_results_inner_widgets_grow_too(self, app, tmp_path):
         render(app, tmp_path)
+        keep_panel_hidden(app)
         show_offscreen(app, 1100, 760)
         app.notebook.select(1)
         app.root.update()
@@ -721,15 +710,16 @@ class TestAC19NotebookGrows:
         resize(app, 1400, 1100)
         assert app.diff_tree.winfo_height() > t1
 
-    def test_enlarging_with_options_expanded_gives_notebook_room(self, app, tmp_path):
+    def test_enlarging_with_options_panel_shown_gives_notebook_room(self, app, tmp_path):
         render(app, tmp_path)
         show_offscreen(app, 1000, 700)
-        app._toggle_options()
-        app.root.update()
+        assert not app.options_panel.winfo_ismapped()  # too short for the panel: hidden
         h1 = app.notebook.winfo_height()
         resize(app, 1400, 1300)
-        assert app.notebook.winfo_height() > h1
-        assert app.notebook.winfo_height() > 100
+        # tall enough: the panel may come back, the notebook must still keep the minimum room either way
+        assert app.notebook.winfo_height() >= app._px(app.MIN_NOTEBOOK_WITH_OPTIONS) - app._px(24)
+        if not app.options_panel.winfo_ismapped():
+            assert app.notebook.winfo_height() > h1
 
 
 # --------------------------------------------------------------------------- AC-6 checklist
@@ -785,7 +775,7 @@ RADIOS = [
 COMMAND_BUTTONS = [
     ("compare_btn", "_start_comparison"), ("cancel_btn", "_cancel_task"),
     ("export_btn", "_export_excel"), ("folder_btn", "_show_folder_results"),
-    ("export_tab_btn", "_export_excel"), ("options_toggle_btn", "_toggle_options"),
+    ("export_tab_btn", "_export_excel"),
     ("change_btn", "_expand_input"), ("compare_again_btn", "_compare_again"),
     ("single_folder_btn", "_pick_single_folder"),
 ]
@@ -816,7 +806,7 @@ class TestAC6FeatureChecklist:
         assert app.folder_btn.cget("text") == "Folder Results"
         assert app.compare_btn.cget("text") == "Compare"
         assert app.cancel_btn.cget("text") == "Cancel"
-        assert app.options_toggle_btn.cget("text")== "\u25b8 Options"
+        assert not hasattr(app, "options_toggle_btn")  # removed: the Options panel is always shown
         assert app.change_btn.cget("text") == "Change files & options"
         assert app.compare_again_btn.cget("text") == "Compare again"
         assert app.single_folder_btn.cget("text").startswith("Select one folder")
@@ -859,15 +849,12 @@ class TestAC6FeatureChecklist:
         one_button(app, "Clear Results").invoke()
         assert app.result is None and app.status_var.get() == "Ready"
 
-    def test_options_toggle_button_expands_and_collapses(self, app):
+    def test_options_panel_always_shown_without_toggle(self, app, tmp_path):
         show_offscreen(app, 1000, 700)
-        assert not app.options_panel.winfo_ismapped()
-        app.options_toggle_btn.invoke()
-        app.root.update()
         assert app.options_panel.winfo_ismapped()
-        app.options_toggle_btn.invoke()
+        render(app, tmp_path)
         app.root.update()
-        assert not app.options_panel.winfo_ismapped()
+        assert not app.options_panel.winfo_ismapped()  # short window: hidden while a result is displayed (Clear Results restores it)
 
     def test_change_files_and_compare_again_reachable_after_collapse(self, app, tmp_path):
         collapse_after_compare(app, tmp_path)
@@ -1029,8 +1016,6 @@ class TestAC6FeatureChecklist:
     # ---- hidden sections must really become reachable
     def test_every_option_widget_is_mapped_after_expanding(self, app):
         show_offscreen(app, 1000, 700)
-        app._toggle_options()
-        app.root.update()
         wanted = []
         for attr, _ in CHECKBUTTONS:
             wanted += widgets_of(app, "TCheckbutton", getattr(app, attr))
@@ -1045,19 +1030,16 @@ class TestAC6FeatureChecklist:
         assert len(wanted) == 8 + 5 + 2 + (2 + 3 + 2 + 3) + 1 + 1
         for w in wanted:
             assert str(w).startswith(str(app.options_panel)), w
-            assert w.winfo_ismapped(), f"{w} ({cfg(w, 'text')}) not mapped after expanding Options"
+            assert w.winfo_ismapped(), f"{w} ({cfg(w, 'text')}) not mapped"
 
-    def test_option_widgets_not_mapped_while_collapsed(self, app):
-        show_offscreen(app, 1000, 700)
-        for attr, _ in CHECKBUTTONS:
-            for w in widgets_of(app, "TCheckbutton", getattr(app, attr)):
-                assert not w.winfo_ismapped()
-
-    def test_option_values_survive_collapse_and_expand(self, app):
+    def test_option_values_survive_relayout(self, app, tmp_path):
         app.ignore_case.set(True)
         app.sort_column.set(7)
-        app._toggle_options()
-        app._toggle_options()
+        show_offscreen(app, 1000, 700)
+        render(app, tmp_path)
+        app._collapse_input()
+        app._expand_input()
+        app.root.update()
         assert app.ignore_case.get() is True and app.sort_column.get() == 7
 
     def test_results_bar_buttons_mapped_with_results(self, app, tmp_path):

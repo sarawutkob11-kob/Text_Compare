@@ -50,7 +50,7 @@ from visual_keywords import VisualFidelityKeywords  # noqa: E402
 VISIBLE_PARTS = ("options_panel", "input_card", "collapsed_bar", "notebook",
                  "results_bar", "results_placeholder", "mode_frame", "_new_row")
 BUTTONS = ("compare_btn", "cancel_btn", "export_btn", "export_tab_btn", "compare_again_btn",
-           "change_btn", "folder_btn", "options_toggle_btn", "single_folder_btn")
+           "change_btn", "folder_btn", "single_folder_btn")
 
 
 def _grab_window_png(hwnd, width, height, path):
@@ -480,11 +480,6 @@ class TextCompareLibrary(VisualFidelityKeywords):
         self.app.compare_btn.invoke()
         self._pump(150)
 
-    @keyword("กด Options")
-    def press_options(self):
-        self.app.options_toggle_btn.invoke()
-        self._pump(150)
-
     @keyword("กด Change files & options")
     def press_change(self):
         self.app.change_btn.invoke()
@@ -591,24 +586,13 @@ class TextCompareLibrary(VisualFidelityKeywords):
             if t not in actual:
                 raise AssertionError(f"{name} is {actual!r}, which lacks {t!r}")
 
-    @keyword("ปุ่ม Options ต้องมีข้อความ")
-    def options_button_should_contain(self, *texts):
-        actual = str(self.app.options_toggle_btn["text"])
-        for t in texts:
-            if t not in actual:
-                raise AssertionError(f"Options button text is {actual!r}, which lacks {t!r}")
-
     @keyword("จำนวน Options ที่ active ต้องเป็น")
     def options_active_should_be(self, count):
-        """Read N from options_badge ('N active', separate from the toggle text) and the collapsed bar var."""
+        """bar_options_var (the collapsed bar text) must read 'Options: N active'."""
         self._pump(100)
-        badge = str(self.app.options_badge["text"])
-        found = re.search(r"(\d+) active", badge)
-        if not found or int(found.group(1)) != int(count):
-            raise AssertionError(f"Options badge says {badge!r}, expected {count} active")
         bar = str(self.app.bar_options_var.get())
-        if bar and bar != f"Options: {int(count)} active":
-            raise AssertionError(f"bar_options_var is {bar!r}, expected 'Options: {count} active'")
+        if bar != f"Options: {int(count)} active":
+            raise AssertionError(f"bar_options_var is {bar!r}, expected 'Options: {int(count)} active'")
 
     @keyword("แถบสรุปต้องเป็น")
     def results_bar_should_be(self, changed, removed, added):

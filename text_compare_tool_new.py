@@ -1284,8 +1284,10 @@ def apply_app_style(root):
         taken.add(name)
         b = px(radius) + px(1)
         # wide centre tile: ttk tiles the centre/edges with one blit per tile, so a 2px centre makes
-        # large frames (card, tab client) need ~10^5 alpha blits per redraw (tens of seconds)
-        size = 2 * b + 16
+        # large frames (card, tab client) need ~10^5 alpha blits per redraw (tens of seconds).
+        # 16px was still ~850 ms per full-window redraw (every tab switch / resize); 128px is ~120 ms.
+        # Centre and edge strips are uniform, so the drawn pixels are identical.
+        size = 2 * b + 128
         bside = sides if not isinstance(border, dict) else "".join(border)
         pad = tuple(px(1) if (border and c in bside) else 0 for c in "ltrb")
 
@@ -1536,6 +1538,9 @@ def apply_app_style(root):
 
 
 class TextComparisonApp:
+    # px (unscaled) the results area must keep for the notebook before the options panel is hidden
+    MIN_NOTEBOOK_WITH_OPTIONS = 200
+
     def __init__(self, root):
         self.root = root
         self.root.title("Text File Comparison Tool")
@@ -1559,7 +1564,6 @@ class TextComparisonApp:
         self.folder_result = None
         self.compare_mode = tk.StringVar(value="files")  # files, folders, one_folder (mirror of folder_mode/scope)
         self._last_run = None  # None, "file", "folder"
-        self._options_expanded = False  # Options panel always starts collapsed
         self._input_collapsed = False  # input card collapses only after a successful compare
 
         # Sorting options
@@ -1612,6 +1616,9 @@ class TextComparisonApp:
         self._ph_key = None
         self._ph_image = None
         self._stats_for = None
+        self._stats_gen = 0
+        self._stats_running = False
+        self._stats_cancel = threading.Event()
         self._create_ui()
         # Add proper window close protocol
         self.root.protocol("WM_DELETE_WINDOW", self._on_closing)
@@ -1619,6 +1626,8 @@ class TextComparisonApp:
 
     def _on_closing(self):
         self._cancel.set()
+        self._stats_cancel.set()
+        self._cancel_layout_jobs()
         try:
             self.root.after_cancel(self._after_id)
         except Exception:
@@ -1638,7 +1647,6 @@ class TextComparisonApp:
         # borderless white surfaces for frames/labels nested inside a Card (Card.TFrame has a border)
         st = ttk.Style(self.root)
         st.configure("Surface.TFrame", background=COLOR_SURFACE)
-        st.configure("On.Badge.TLabel", background=COLOR_ACCENT_TINT)
         st.configure("Surface.TLabelframe", background=COLOR_SURFACE)
         st.configure("Surface.TLabelframe.Label", background=COLOR_SURFACE, foreground=COLOR_TEXT)
         # the dashed image is the whole widget: no border/padding elements around it
@@ -1690,14 +1698,25 @@ class TextComparisonApp:
     def _on_root_configure(self, event):
         if event.widget is self.root:
             self._recenter()
-            if self._options_expanded and event.height != getattr(self, "_last_root_h", None):
+            if event.height != getattr(self, "_last_root_h", None):
                 self._last_root_h = event.height
-                self._apply_card_fill()
+                # a window drag sends a burst of events: refit the card once the burst settles
+                job = getattr(self, "_root_cfg_job", None)
+                if job:
+                    self.root.after_cancel(job)
+                self._root_cfg_job = self.root.after(50, self._on_root_resized)
+
+    def _on_root_resized(self):
+        self._root_cfg_job = None
+        try:
+            self._apply_card_fill()
+        except tk.TclError:
+            pass  # window closed before the timer fired
 
     def _recenter(self):
-        """Centre the input card (max width 880 collapsed / 1040 expanded, as in the mockup)."""
+        """Centre the input card (max width 1040, as in the mockup)."""
         width = self.root.winfo_width()
-        maxw = self._px(1040 if self._options_expanded else 880)
+        maxw = self._px(1040)
         pad = max(self._px(20), (width - maxw) // 2)
         if pad == self._card_padx:
             return
@@ -1707,31 +1726,88 @@ class TextComparisonApp:
                 w.pack_configure(padx=pad)
 
     def _apply_card_fill(self):
-        # B-StartOptions: with no result the expanded card fills the window and there is no placeholder
+        # B-StartOptions: with no result the card fills the window and there is no placeholder
         if self.input_card.winfo_manager() != "pack":
             return
         has_result = bool(self.result or self.folder_result)
-        fill_window = self._options_expanded and not has_result
         px = self._px
-        if fill_window:
-            # 28 above and below as in the mockup; on short windows the bottom gap goes first
+        if not has_result:
+            # the gaps need the card's new reqheight, which is only known after a layout pass: use the
+            # last fitted gaps now and correct them once Tk is idle (no forced layout inside the handler)
             self.input_card.configure(padding=(px(24), px(22)))
+            pady = getattr(self, "_card_fill_pady", None) or (px(28), px(28))
+            self.input_card.pack_configure(fill=tk.BOTH, expand=True, pady=pady)
+            self.results_area.pack_configure(expand=False)
+            self._show_options_panel(True)
+            self._schedule_card_fill_fit()
+        else:
+            # result + visible card (Change files & options): compact top gap so the results keep some room
+            self.input_card.pack_configure(fill=tk.X, expand=False, pady=(px(8), 0))
+            self.input_card.configure(padding=(px(24), px(16)))
+            self.results_area.pack_configure(expand=True)
+            # the options panel stays editable while the results area keeps MIN_NOTEBOOK_WITH_OPTIONS px
+            self._show_options_panel(self._options_panel_fits())
+
+    def _options_panel_fits(self):
+        """True when the results would still get MIN_NOTEBOOK_WITH_OPTIONS px with the options panel shown.
+
+        The room is taken from the results area plus the panel's own height when the panel is currently
+        shown, so the answer is the same in both states (no show/hide flip-flop on resize)."""
+        px = self._px
+        self.root.update_idletasks()
+        shown = self.options_panel.winfo_manager() == "pack"
+        extra = (getattr(self, "_opt_panel_h", None) or px(260)) + px(16)
+        if shown:
+            self._opt_panel_h = self.options_panel.winfo_reqheight()
+            extra = self._opt_panel_h + px(16)
+        room = self.results_area.winfo_height() - self.results_bar.winfo_reqheight() - px(24)
+        room -= 0 if shown else extra
+        # hysteresis: a shown panel stays until the room is clearly (8 px) below the minimum
+        return room >= px(self.MIN_NOTEBOOK_WITH_OPTIONS) - (px(8) if shown else 0)
+
+    def _show_options_panel(self, show):
+        shown = self.options_panel.winfo_manager() == "pack"
+        if show and not shown:
+            self.options_panel.pack(fill=tk.X, pady=(self._px(16), 0), before=self.options_bar)
+        elif not show and shown:
+            self.options_panel.pack_forget()
+
+    def _schedule_card_fill_fit(self):
+        job = getattr(self, "_card_fit_job", None)
+        if job:
+            self.root.after_cancel(job)
+        self._card_fit_job = self.root.after_idle(self._fit_card_fill_pady)
+
+    def _fit_card_fill_pady(self):
+        """B-StartOptions gaps: 28 above and below as in the mockup; on short windows the bottom gap goes first."""
+        self._card_fit_job = None
+        try:
+            if self.input_card.winfo_manager() != "pack" or self.result or self.folder_result:
+                return
+            # runs after the handler's changes, so this is the single layout pass for the new state
             self.input_card.update_idletasks()
+            px = self._px
+            if self.options_panel.winfo_manager() == "pack":
+                self._opt_panel_h = self.options_panel.winfo_reqheight()  # remembered for _options_panel_fits
             spare = self.root.winfo_height() - self.header_bar.winfo_reqheight() \
                 - self._status_frame.winfo_reqheight() - self.input_card.winfo_reqheight()
             top = px(28) if spare >= px(28) else max(0, spare)
             bottom = max(0, min(px(28), spare - top))
-            self.input_card.pack_configure(fill=tk.BOTH, expand=True, pady=(top, bottom))
-            self.results_area.pack_configure(expand=False)
-        elif self._options_expanded:
-            # result + expanded (not in the mockups): compact top gap so the results keep some room
-            self.input_card.pack_configure(fill=tk.X, expand=False, pady=(px(8), 0))
-            self.input_card.configure(padding=(px(24), px(16)))
-            self.results_area.pack_configure(expand=True)
-        else:
-            self.input_card.pack_configure(fill=tk.X, expand=False, pady=(px(40), 0))
-            self.input_card.configure(padding=px(24))
-            self.results_area.pack_configure(expand=True)
+            if (top, bottom) != getattr(self, "_card_fill_pady", None):
+                self._card_fill_pady = (top, bottom)
+                self.input_card.pack_configure(pady=(top, bottom))
+        except tk.TclError:
+            pass  # window closed before the idle callback ran
+
+    def _cancel_layout_jobs(self):
+        for name in ("_card_fit_job", "_root_cfg_job", "_out_row_job"):
+            job = getattr(self, name, None)
+            if job:
+                try:
+                    self.root.after_cancel(job)
+                except tk.TclError:
+                    pass
+                setattr(self, name, None)
 
     def _create_header_bar(self, parent):
         px = self._px
@@ -1830,36 +1906,17 @@ class TextComparisonApp:
         self._start_comparison()
 
     def _create_options_bar(self, parent):
-        # toggle + badge + summary + Compare button; enable/disable and hint text come from _update_compare_state
+        # Compare button on a ruled bar; enable/disable and hint text come from _update_compare_state
         px = self._px
-        self.options_summary_var = tk.StringVar(value="All options at default")
         self.compare_hint_var = tk.StringVar(value="")
-        self.options_bar = ttk.Frame(parent, style="OptionsRule.TFrame", padding=(0, px(16), 0, 0))
-        self.options_bar.pack(fill=tk.X, pady=(px(18), 0))
+        self.options_bar = ttk.Frame(parent, style="OptionsRule.TFrame", padding=(0, px(14), 0, 0))
+        self.options_bar.pack(fill=tk.X, pady=(px(16), 0))
         self.compare_btn = ttk.Button(self.options_bar, text="Compare", style="Accent.TButton",
-                                      command=self._start_comparison, padding=(px(28), px(10)))
+                                      command=self._start_comparison, padding=(px(28), px(9)))
         self.compare_btn.pack(side=tk.RIGHT, ipady=0)
-        self.options_toggle_btn = ttk.Button(self.options_bar, text="\u25b8 Options", style="Toggle.TButton",
-                                             command=self._toggle_options)
-        self.options_toggle_btn.pack(side=tk.LEFT, padx=(0, px(12)))
-        self.options_badge = ttk.Label(self.options_bar, text="0 active", style="Badge.TLabel")
-        self.options_badge.place(in_=self.options_toggle_btn, relx=1, x=-px(14), rely=.5, anchor="e")
-        self.options_badge.bind("<Button-1>", lambda e: self.options_toggle_btn.invoke())
-        self.options_summary_label = ttk.Label(self.options_bar, textvariable=self.options_summary_var,
-                                               style="Secondary.TLabel", background=COLOR_SURFACE)
-        self.options_summary_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        self.options_bar.bind(
-            "<Configure>", lambda e: self.options_summary_label.configure(wraplength=max(200, e.width - 420)))
         self.compare_hint_label = ttk.Label(parent, textvariable=self.compare_hint_var, style="Muted.TLabel",
                                             background=COLOR_SURFACE, anchor=tk.E)
         self.compare_hint_label.pack(fill=tk.X, pady=(px(8), 0))
-
-    def _toggle_padding(self):
-        # the badge sits inside the toggle's right padding: badge width + 8 + toggle padding 14
-        px = self._px
-        badge_w = tkfont.Font(root=self.root, font=FONT_UI_SMALL).measure(self.options_badge.cget("text")) + 2 * px(7)
-        pad_y = px(7 if self._options_expanded else 8)
-        return (px(14), pad_y, px(14) + badge_w + px(8), pad_y)
 
     def _path_row(self, parent, var, title):
         # label row (field label + optional muted suffix) above an entry row (entry + Browse 8 apart)
@@ -1903,51 +1960,33 @@ class TextComparisonApp:
             self._old_suffix.pack(side=tk.LEFT, after=self.old_label)
 
     def _pack_path_rows(self):
-        # collapsed: rows stacked 18 apart; expanded: side by side, equal width, 16 apart
+        # side by side, equal width, 16 apart
         px = self._px
         self._old_row.pack_forget()
         self._new_row.pack_forget()
-        if self._options_expanded:
-            self._old_row.pack(side=tk.LEFT, fill=tk.X, expand=True)
-            if not self._single_folder():
-                self._new_row.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(px(16), 0), after=self._old_row)
-        else:
-            self._old_row.pack(side=tk.TOP, fill=tk.X)
-            if not self._single_folder():
-                self._new_row.pack(side=tk.TOP, fill=tk.X, pady=(px(18), 0), after=self._old_row)
+        self._old_row.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        if not self._single_folder():
+            self._new_row.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(px(16), 0), after=self._old_row)
         self._refresh_path_placeholder()
 
     def _refresh_path_placeholder(self):
         show = not self.folder_mode.get() and not self.new_file_path.get()
         if show:
-            x = self._px(9 if self._options_expanded else 10) + self._px(1)
-            self._new_placeholder.configure(font=FONT_MONO_SMALL if self._options_expanded else FONT_MONO)
+            x = self._px(9) + self._px(1)
+            self._new_placeholder.configure(font=FONT_MONO_SMALL)
             self._new_placeholder.place(in_=self._new_entry, x=x, rely=.5, anchor="w")
         else:
             self._new_placeholder.place_forget()
 
     def _apply_input_layout(self):
-        """Switch the card between B-Start (collapsed options) and B-StartOptions (expanded)."""
+        """Compact B-StartOptions card: side-by-side compact path rows, centred, filled by _apply_card_fill."""
         px = self._px
-        exp = self._options_expanded
-        self.input_card.configure(padding=(px(24), px(22)) if exp else px(24))
-        entry_style, font, browse_pad = (("PathCompact.TEntry", FONT_MONO_SMALL, (12, 7)) if exp
-                                         else ("Path.TEntry", FONT_MONO, (16, 8)))
+        self.input_card.configure(padding=(px(24), px(22)))
         for e in (self._old_entry, self._new_entry):
-            e.configure(style=entry_style, font=font)
+            e.configure(style="PathCompact.TEntry", font=FONT_MONO_SMALL)
         for b in (self._old_browse, self._new_browse):
-            b.configure(padding=(px(browse_pad[0]), px(browse_pad[1])))
+            b.configure(padding=(px(12), px(7)))
         self._pack_path_rows()
-        self.options_bar.configure(padding=(0, px(14 if exp else 16), 0, 0))
-        self.options_bar.pack_configure(pady=(px(16 if exp else 18), 0))
-        self.compare_btn.configure(padding=(px(28), px(9 if exp else 10)))
-        self.options_toggle_btn.configure(style="ToggleOn.TButton" if exp else "Toggle.TButton",
-                                          padding=self._toggle_padding())
-        self.options_badge.configure(style="On.Badge.TLabel" if exp else "Badge.TLabel")
-        if exp:
-            self.options_summary_label.pack_forget()
-        else:
-            self.options_summary_label.pack(side=tk.LEFT, fill=tk.X, expand=True, after=self.options_toggle_btn)
         self._apply_card_fill()
         self._card_padx = None
         self._recenter()
@@ -2036,8 +2075,9 @@ class TextComparisonApp:
         px = self._px
         self.filter_count_var = tk.StringVar(value="0 rule(s) configured")
         self.filter_rules_var = tk.StringVar(value="")
-        # packed by _set_options_expanded; 3 equal columns + Encoding/Output row (B-StartOptions)
+        # always visible; 3 equal columns + Encoding/Output row (B-StartOptions)
         self.options_panel = ttk.Frame(parent, style="OptionsPanel.TFrame", padding=px(1))  # keeps the 1px border visible
+        self.options_panel.pack(fill=tk.X, pady=(px(16), 0))
         panel = self.options_panel
         for c in range(3):
             panel.grid_columnconfigure(c, weight=1, uniform="optcols")
@@ -2140,8 +2180,9 @@ class TextComparisonApp:
         # ---- bottom row: Encoding + Output inline, 28 apart ----
         bottom = ttk.Frame(panel, style="OptBottom.TFrame", padding=(px(16), px(12)))
         bottom.grid(row=1, column=0, columnspan=3, sticky="ew")
+        self._opt_bottom = bottom
         enc_group = ttk.Frame(bottom, style="Surface.TFrame")
-        enc_group.pack(side=tk.LEFT)
+        enc_group.grid(row=0, column=0, sticky=tk.W)
         self._section_label(enc_group, "ENCODING").pack(side=tk.LEFT, padx=(0, px(8)))
         for text, val in (("Auto-detect", "auto"), ("Same for both", "same"), ("Separate per file", "separate")):
             self._opt_radio(enc_group, text, self.encoding_mode, val, command=self._create_encoding_widgets)
@@ -2149,13 +2190,32 @@ class TextComparisonApp:
         self.encoding_widgets_frame.pack(side=tk.LEFT)
         self._create_encoding_widgets()
 
+        self._enc_group = enc_group
         out_group = ttk.Frame(bottom, style="Surface.TFrame")
-        out_group.pack(side=tk.LEFT, padx=(px(28 - 8), 0))
+        self._out_group = out_group
         self._section_label(out_group, "OUTPUT").pack(side=tk.LEFT, padx=(0, px(8)))
         ttk.Checkbutton(out_group, text="Save diff to file", variable=self.save_diff,
                         style="Card.TCheckbutton").pack(side=tk.LEFT, padx=(0, px(8)))
         ttk.Combobox(out_group, textvariable=self.diff_format, values=["unified", "context", "html"],
                      width=8, state="readonly").pack(side=tk.LEFT)
+        self._out_wrapped = None
+        self._layout_output_row()
+        panel.bind("<Configure>", lambda e: self._layout_output_row() if e.widget is panel else None, add="+")
+
+    def _layout_output_row(self):
+        """OUTPUT sits beside ENCODING when both fit, otherwise on its own line below (never clipped)."""
+        px = self._px
+        bottom = self._opt_bottom
+        need = self._enc_group.winfo_reqwidth() + self._out_group.winfo_reqwidth() + px(28) + 2 * px(16)
+        avail = self.options_panel.winfo_width()
+        wrap = avail > 1 and need > avail - 2 * px(1)
+        if wrap == self._out_wrapped:
+            return
+        self._out_wrapped = wrap
+        if wrap:
+            self._out_group.grid(row=1, column=0, sticky=tk.W, pady=(px(8), 0), padx=0)
+        else:
+            self._out_group.grid(row=0, column=1, sticky=tk.W, pady=0, padx=(px(28 - 8), 0))
 
     @staticmethod
     def _rule_text(c):
@@ -2187,20 +2247,6 @@ class TextComparisonApp:
         hidden.pack_forget()
         shown.pack(anchor=tk.W, pady=(self._px(5), 0), after=self._filter_rules_anchor)
 
-    def _toggle_options(self):
-        self._set_options_expanded(not self._options_expanded)
-
-    def _set_options_expanded(self, expanded):
-        self._options_expanded = bool(expanded)
-        if self._options_expanded:
-            after = self.compare_hint_label if self.compare_hint_label.winfo_manager() else self.options_bar
-            self.options_panel.pack(fill=tk.X, pady=(self._px(16), 0), after=after)
-        else:
-            self.options_panel.pack_forget()
-        self._refresh_options_summary()
-        self._apply_input_layout()
-        self._refresh_results_view()
-
     def _options_state(self):
         try:
             return dict(self._snapshot_options(), ext=self.file_extension.get(),
@@ -2212,15 +2258,10 @@ class TextComparisonApp:
     def _refresh_options_summary(self):
         self.filter_count_var.set(f"{len(self.filter_configs)} rule(s) configured")
         self._refresh_filter_rules()
-        arrow = "\u25be" if self._options_expanded else "\u25b8"
-        self.options_toggle_btn.configure(text=f"{arrow} Options")  # arrow follows the state even mid-edit
         state = self._options_state()
         if state is None:
             return
-        n, parts = summarize_options(state)
-        self.options_badge.configure(text=f"{n} active")
-        self.options_toggle_btn.configure(padding=self._toggle_padding())
-        self.options_summary_var.set(" \u00b7 ".join(parts) if parts else "All options at default")
+        n, _parts = summarize_options(state)
         self.bar_options_var.set(f"Options: {n} active")
 
     def _register_options_traces(self):
@@ -2250,6 +2291,7 @@ class TextComparisonApp:
     def _create_encoding_widgets(self):
         for w in self.encoding_widgets_frame.winfo_children():
             w.destroy()
+        self._schedule_output_row_layout()
         options = ["utf-8", "utf-8-sig", "cp874", "tis-620", "latin-1", "cp1252", "iso-8859-1",
                    "ascii", "utf-16", "utf-32", "cp437", "cp850", "iso-8859-15"]
         mode = self.encoding_mode.get()
@@ -2263,6 +2305,21 @@ class TextComparisonApp:
             f.pack(side=tk.LEFT, padx=(self._px(8), 0))
             self._opt_label(f, label)
             ttk.Combobox(f, textvariable=var, values=options, width=10, state="normal").pack(side=tk.LEFT)
+
+    def _schedule_output_row_layout(self):
+        """Encoding row width changed: decide OUTPUT placement again once Tk has recomputed the sizes."""
+        if not getattr(self, "_out_group", None) or getattr(self, "_out_row_job", None):
+            return
+        self._out_row_job = self.root.after_idle(self._relayout_output_row_idle)
+
+    def _relayout_output_row_idle(self):
+        self._out_row_job = None
+        try:
+            self.root.update_idletasks()  # reqwidth of the freshly built/destroyed widgets is stale until flushed
+        except tk.TclError:
+            return  # window closed
+        self._out_wrapped = None
+        self._layout_output_row()
 
     def _show_filter_config_dialog(self):
         """Show filter configuration dialog"""
@@ -2313,8 +2370,9 @@ class TextComparisonApp:
         self.folder_btn = ttk.Button(rb, text="Folder Results", command=self._show_folder_results,
                                      state="disabled", padding=(px(12), px(5)))
         self.folder_btn.pack(side=tk.RIGHT, padx=(px(8), 0))
-        ttk.Button(rb, text="Clear Results", command=self._clear_results,
-                   padding=(px(12), px(5))).pack(side=tk.RIGHT, padx=(px(8), 0))
+        self.clear_btn = ttk.Button(rb, text="Clear Results", command=self._clear_results,
+                                    padding=(px(12), px(5)))
+        self.clear_btn.pack(side=tk.RIGHT, padx=(px(8), 0))
         ttk.Label(rb, textvariable=self.header_note_var, style="Warn.TLabel",
                   background=COLOR_SURFACE).pack(side=tk.RIGHT, padx=(px(18), px(10)))
         ttk.Label(rb, textvariable=self.res_total_var, style="Total.TLabel",
@@ -2484,8 +2542,23 @@ class TextComparisonApp:
         self._ph_image = tk.PhotoImage(master=self.root, data=base64.b64encode(png))
         ph.configure(image=self._ph_image, padding=0, wraplength=inner)
 
+    def _results_view_state(self):
+        """Everything _refresh_results_view's pack arrangement depends on, per branch."""
+        if self.result:
+            return ("result",)
+        if not self._input_collapsed and not self.folder_result:
+            return ("hidden",)
+        # placeholder: its text follows folder_result, its top pady follows _input_collapsed
+        return ("placeholder", bool(self.folder_result), bool(self._input_collapsed))
+
     def _refresh_results_view(self):
         """Show results bar / notebook / placeholder according to self.result and self.folder_result."""
+        key = self._results_view_state()
+        if key == getattr(self, "_results_view_key", None):
+            # same arrangement as last time: skip the forget/re-pack (each one costs a layout + redraw)
+            self._apply_card_fill()
+            return
+        self._results_view_key = key
         for w in (self.results_bar, self.results_placeholder, self.notebook):
             w.pack_forget()
         px = self._px
@@ -2502,8 +2575,8 @@ class TextComparisonApp:
             text = "Results will fill this window after you press Compare."
         self.results_placeholder.configure(text=text)
         self._apply_card_fill()
-        if self._options_expanded and not self._input_collapsed and not self.folder_result:
-            # B-StartOptions: the expanded card takes the space, no placeholder. An emptied frame keeps
+        if key == ("hidden",):
+            # B-StartOptions: the card takes the space, no placeholder. An emptied frame keeps
             # its last size, so request a new (tiny) one explicitly
             self.results_area.configure(height=2)
             self.results_area.configure(height=1)
@@ -2654,7 +2727,8 @@ class TextComparisonApp:
 
     def _update_action_states(self):
         self._update_compare_state()
-        self.compare_again_btn.state(["disabled"] if self._busy else ["!disabled"])
+        for b in (self.compare_again_btn, self.clear_btn):
+            b.state(["disabled"] if self._busy else ["!disabled"])
         has_diff = bool(self.result and self.result["stats"]["total"] > 0)
         for b in (self.export_btn, self.export_tab_btn):
             b.state(["!disabled"] if (has_diff and not self._busy) else ["disabled"])
@@ -2690,6 +2764,8 @@ class TextComparisonApp:
                 kind = msg[0]
                 if kind == "progress":
                     self._status(msg[1], msg[2])
+                elif kind == "stats":
+                    self._on_stats_ready(*msg[1:])
                 elif kind == "done":
                     self._set_busy(False)
                     try:
@@ -2756,7 +2832,7 @@ class TextComparisonApp:
             self._start_folder_comparison(o)
             return
 
-        self._run_bg("Comparison", lambda progress, cancel: compare_files(o, cancel, progress),
+        self._run_bg("Comparison", lambda progress, cancel: compare_with_row_stats(o, cancel, progress),
                      self._on_compare_done)
 
     def _start_folder_comparison(self, o):
@@ -2805,8 +2881,9 @@ class TextComparisonApp:
                 progress(f"Comparing {n}/{len(jobs)}: {label}", 5 + 90 * (n - 1) / len(jobs))
                 e = {"name": label}
                 try:
-                    r = compare_files(dict(o, old_path=os.path.join(old_dir, a),
-                                           new_path=os.path.join(old_dir if single else new_dir, b)), cancel)
+                    r = compare_with_row_stats(
+                        dict(o, old_path=os.path.join(old_dir, a),
+                             new_path=os.path.join(old_dir if single else new_dir, b)), cancel)
                     e["res"] = r
                     e["status"] = "same" if r["stats"]["total"] == 0 else "diff"
                 except Cancelled:
@@ -2828,8 +2905,8 @@ class TextComparisonApp:
         self._status(f"Folder comparison complete: {fres['compared']} files ({fres['elapsed']:.1f}s)", 100)
         self._show_folder_results()
         self._last_run = "folder"
+        self._collapse_input()  # first: the view key depends on _input_collapsed
         self._refresh_results_view()
-        self._collapse_input()
 
     def _show_folder_results(self):
         if self.folder_result:
@@ -3110,23 +3187,22 @@ class TextComparisonApp:
         w.delete("1.0", tk.END)
         st, o = res["stats"], res["opts"]
         segs = [("🔤 CHARACTER-LEVEL ANALYSIS\n" + "=" * 50 + "\n\n", "")]
-        pairs = [r for r in islice((r for r in iter_diff_rows(res["A"], res["B"], res["ops"]) if r[0] == "Changed"),
-                                   MAX_CHAR_TAB)]
+        pairs = list(islice(iter_changed_pairs(res), MAX_CHAR_TAB))
         if not pairs:
             segs.append(("No modified lines to analyse"
                          + (f" ({st['removed']:,} removed / {st['added']:,} added lines only)." if st["total"] else "."), ""))
         for n, (_, onum, nnum, old, new) in enumerate(pairs, 1):
-            sm = difflib.SequenceMatcher(None, old[:2000], new[:2000], autojunk=False)
-            ops_ = sm.get_opcodes()
-            add_c = sum(j2 - j1 for t, i1, i2, j1, j2 in ops_ if t in ("insert", "replace"))
-            rem_c = sum(i2 - i1 for t, i1, i2, j1, j2 in ops_ if t in ("delete", "replace"))
+            rem, add, partial, _ = char_changes(old, new)  # same counting as the Statistics tab
             ls, rs = char_segments(old[:2000], new[:2000])
             segs.append((f"📍 Change {n}  (old line {onum} → new line {nnum})\n", "line_number"))
             segs.append(("❌ Original: ", ""))
             segs += [(t, "" if g == "removed_line" else g) for t, g in ls]
             segs.append(("\n✅ New:      ", ""))
             segs += [(t, "" if g == "added_line" else g) for t, g in rs]
-            segs.append((f"\n📊 +{add_c} chars, -{rem_c} chars\n" + "-" * 40 + "\n\n", ""))
+            note = "  (long line compared only in part: counts are approximate)" if partial else ""
+            if max(len(old), len(new)) > 2000:
+                note += "  (text above shows the first 2,000 characters)"
+            segs.append((f"\n📊 +{len(add)} chars, -{len(rem)} chars{note}\n" + "-" * 40 + "\n\n", ""))
         if st["changed"] > MAX_CHAR_TAB:
             segs.append((f"… first {MAX_CHAR_TAB} of {st['changed']:,} modified lines shown …\n", "hunk_header"))
         self._bulk_insert(w, segs)
@@ -3206,12 +3282,36 @@ class TextComparisonApp:
             pass
 
     def _fill_statistics_tab(self):
-        # lazy: computed only when the tab is shown, cached per result (SequenceMatcher runs on the main thread)
-        if self._stats_for is self.result:
+        # lazy: computed only when the tab is shown, cached per result; large results run in a worker
+        # thread (char_statistics_text) and arrive as a "stats" queue message tagged with _stats_gen
+        if self._stats_for is self.result or self._stats_running:
             return
-        text = self._char_statistics_text()
-        self._stats_for = self.result
-        self._set_stats_text(text or "")
+        res = self.result
+        if res is None or stats_run_inline(res):
+            self._stats_for = res
+            self._set_stats_text(char_statistics_text(res) or "")
+            return
+        gen, cancel = self._stats_gen, self._stats_cancel
+        self._stats_running = True
+        self._set_stats_text("Calculating...")
+
+        def worker():
+            try:
+                text = char_statistics_text(res, cancel)
+            except Exception as e:
+                traceback.print_exc()
+                text = f"Statistics failed: {e}"
+            if text is not None:
+                self._q.put(("stats", gen, res, text))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_stats_ready(self, gen, res, text):
+        if gen != self._stats_gen:
+            return  # a newer result (or a clear) replaced the one this worker analysed
+        self._stats_running = False
+        self._stats_for = res
+        self._set_stats_text(text)
 
     def _set_stats_text(self, text):
         self.stats_text.config(state=tk.NORMAL)
@@ -3221,43 +3321,21 @@ class TextComparisonApp:
         self.stats_text.config(state=tk.DISABLED)
 
     def _reset_statistics_tab(self):
+        self._stop_stats_worker()
         self._stats_for = None
         self._set_stats_text("")
         # a selected tab gets no <<NotebookTabChanged>> for a new result, so refill it once idle
         self.root.after_idle(self._on_tab_changed)
 
+    def _stop_stats_worker(self):
+        """Drop any running statistics calculation: its result is ignored and the worker stops early."""
+        self._stats_cancel.set()
+        self._stats_cancel = threading.Event()
+        self._stats_gen += 1
+        self._stats_running = False
+
     def _char_statistics_text(self):
-        if not self.result:
-            return None
-        res = self.result
-        st = res["stats"]
-        added = removed = ws = alnum = special = n = 0
-        special_chars = set(r"""!@#$%^&*()_+[]{}|;':",.<>?`~-=/\\""")
-        for typ, _, _, old, new in iter_diff_rows(res["A"], res["B"], res["ops"]):
-            if typ != "Changed":
-                continue
-            n += 1
-            if n > MAX_STAT_PAIRS:
-                break
-            sm = difflib.SequenceMatcher(None, old[:1000], new[:1000], autojunk=True)
-            for tag, i1, i2, j1, j2 in sm.get_opcodes():
-                if tag == "equal":
-                    continue
-                removed += i2 - i1
-                added += j2 - j1
-                for c in old[i1:i2] + new[j1:j2]:
-                    if c.isspace():
-                        ws += 1
-                    elif c.isalnum():
-                        alnum += 1
-                    elif c in special_chars:
-                        special += 1
-        lines = [f"Changed lines: {st['changed']:,}   Removed lines: {st['removed']:,}   Added lines: {st['added']:,}", "",
-                 f"Characters added: {added:,}", f"Characters removed: {removed:,}",
-                 f"  - whitespace: {ws:,}", f"  - alphanumeric: {alnum:,}", f"  - special: {special:,}"]
-        if st["changed"] > MAX_STAT_PAIRS:
-            lines.append(f"\n(analysed the first {MAX_STAT_PAIRS:,} changed lines)")
-        return "\n".join(lines)
+        return char_statistics_text(self.result)
 
     def _export_excel(self):
         if not self.result:
@@ -3324,10 +3402,9 @@ class TextComparisonApp:
             return
         A, B, ops, total = res["A"], res["B"], res["ops"], res["stats"]["total"]
 
-        def work(progress, cancel):
-            progress("Saving diff...", 10)
+        def write(tmp, progress, cancel):
             if fmt == "html":
-                write_html_report(path, A, B, ops, f"{old_name} vs {new_name}", o["context"],
+                write_html_report(tmp, A, B, ops, f"{old_name} vs {new_name}", o["context"],
                                   progress, cancel, total)
             else:
                 fromfile = f"Original: {os.path.basename(o['old_path'])}"
@@ -3336,17 +3413,23 @@ class TextComparisonApp:
                     lines_iter = iter_context(A, B, ops, o["context"], fromfile, tofile)
                 else:
                     lines_iter = (text for _, text in iter_unified(A, B, ops, o["context"], fromfile, tofile))
-                with open(path, "w", encoding="utf-8", newline="") as f:
+                with open(tmp, "w", encoding="utf-8", newline="") as f:
                     for n, text in enumerate(lines_iter):
                         f.write(text)
                         if n % 20000 == 0 and cancel.is_set():
                             raise Cancelled()
+
+        def work(progress, cancel):
+            progress("Saving diff...", 10)
+            write_then_replace(path, lambda tmp: write(tmp, progress, cancel), cancel)
             return path
 
         self._run_bg("Save diff", work,
                      lambda p: (self._status("Diff saved", 100), messagebox.showinfo("Saved", f"Diff report saved to:\n{p}")))
 
     def _clear_results(self):
+        if self._busy:  # the running task would lose its Cancel button and bring its result back later
+            return
         self.folder_result = None
         self.folder_btn.state(["disabled"])
         self._clear_file_result()
@@ -3354,8 +3437,8 @@ class TextComparisonApp:
         self.progress_var.set(0)
         self._show_status_extras(cancel=False, progress=False)
         self._last_run = None
+        self._expand_input()  # first: the view key depends on _input_collapsed
         self._refresh_results_view()
-        self._expand_input()
 
     def _clear_file_result(self):
         """Empty the file-pair result (tabs, results bar, stats) and disable Export."""
@@ -4031,6 +4114,180 @@ class FilterConfigDialog:
         """Save configuration and close dialog"""
         self.main_app.filter_configs = self.filter_configs
         self.dialog.destroy()
+
+
+# Statistics tab logic (no Tk; runs in a worker thread for large results). Kept after the GUI classes so
+# the module-level logic above TextComparisonApp stays byte-identical (tests/test_module_unchanged.py).
+STAT_SPECIAL_CHARS = frozenset(r"""!@#$%^&*()_+[]{}|;':",.<>?`~-=/\\""")
+STATS_INLINE_PAIRS = 50  # at most this many changed pairs: compute on the main thread (no "Calculating...")
+
+
+def stat_pair_count(ops):
+    """Changed pairs the Statistics tab will analyse (iter_diff_rows without col_delim), capped at MAX_STAT_PAIRS."""
+    n = sum(i2 - i1 for tag, i1, i2, j1, j2 in ops if tag == "replace" and i2 - i1 == j2 - j1)
+    return min(n, MAX_STAT_PAIRS)
+
+
+STAT_LONG_LINE = 200  # from this length on the common start/end is trimmed before matching
+STAT_MAX_MIDDLE = 2000  # characters compared per side of what is left of a long line
+# matching work (old x new characters searched, about 30 ns each); repetitive long lines need far more than others
+STAT_PAIR_WORK = 20_000_000  # per long line pair, about 0.6 second
+STAT_WORK_LIMIT = 1_000_000_000  # for the whole Statistics tab, about 30 seconds
+
+
+def stats_run_inline(res):
+    """True when the Statistics tab is cheap enough for the main thread: few pairs, short lines."""
+    al, bl, col = res["A"].lines, res["B"].lines, res["opts"]["col_delim"]
+    pairs = cells = 0
+    for tag, i1, i2, j1, j2 in res["ops"]:
+        if tag != "replace" or (not col and i2 - i1 != j2 - j1):
+            continue
+        pairs += min(i2 - i1, j2 - j1)
+        cells += (i2 - i1) * (j2 - j1)
+        if pairs > STATS_INLINE_PAIRS or (col and cells > STATS_INLINE_PAIRS ** 2):
+            return False
+        if any(len(s) >= STAT_LONG_LINE for s in islice(al, i1, i2)) or \
+                any(len(s) >= STAT_LONG_LINE for s in islice(bl, j1, j2)):
+            return False
+    return True
+
+
+def iter_changed_pairs(res):
+    """The "Changed" rows of the Differences table, one per line pair."""
+    rows = iter_diff_rows(res["A"], res["B"], res["ops"], res["opts"]["col_delim"], res["norm"])
+    return (r for r in rows if r[0] == "Changed")
+
+
+class _BoundedMatcher(difflib.SequenceMatcher):
+    """Checks cancel between the matching steps (one pair of long lines can take over 0.1 second) and stops
+    looking for matches once STAT_PAIR_WORK is used up: what is left then counts as changed."""
+    cancel = None
+    work = 0
+    gave_up = False
+
+    def find_longest_match(self, alo, ahi, blo, bhi):
+        if self.cancel is not None and self.cancel.is_set():
+            raise Cancelled()
+        if self.work > STAT_PAIR_WORK:
+            self.gave_up = True
+            return difflib.Match(alo, blo, 0)
+        self.work += (ahi - alo) * (bhi - blo)
+        return super().find_longest_match(alo, ahi, blo, bhi)
+
+
+def char_changes(old, new, cancel=None):
+    """(removed characters, added characters, partial, work) of a changed line pair.
+
+    partial: the counts are approximate, as the line was too long (only the first STAT_MAX_MIDDLE characters
+    after the common start were compared) or needed too much work. work: matching work done (0 for short lines)."""
+    partial = False
+    long_line = max(len(old), len(new)) >= STAT_LONG_LINE
+    if long_line:
+        p = len(os.path.commonprefix((old, new)))
+        s = len(os.path.commonprefix((old[p:][::-1], new[p:][::-1])))
+        old, new = old[p:len(old) - s], new[p:len(new) - s]
+        if not old or not new:
+            return old, new, False, 0
+        partial = max(len(old), len(new)) > STAT_MAX_MIDDLE
+        old, new = old[:STAT_MAX_MIDDLE], new[:STAT_MAX_MIDDLE]
+    sm = _BoundedMatcher(None, old, new, autojunk=False)
+    sm.cancel = cancel
+    ops = [op for op in sm.get_opcodes() if op[0] != "equal"]
+    return ("".join(old[i1:i2] for _, i1, i2, _, _ in ops), "".join(new[j1:j2] for _, _, _, j1, j2 in ops),
+            partial or sm.gave_up, sm.work if long_line else 0)
+
+
+def displayed_stats(res, cancel=None):
+    """res["stats"] recounted from the rows the Differences table shows.
+
+    With column detection a replaced block is aligned line by line (_align_block), so count_changes, which
+    only sees the block sizes, can disagree with the table. Other modes always agree with count_changes."""
+    o = res["opts"]
+    if not o["col_delim"]:
+        return res["stats"]
+    n = {"Changed": 0, "Removed": 0, "Added": 0}
+    for op in res["ops"]:
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
+        tag, i1, i2, j1, j2 = op
+        if tag == "delete":
+            n["Removed"] += i2 - i1
+        elif tag == "insert":
+            n["Added"] += j2 - j1
+        elif tag == "replace":
+            for row in iter_diff_rows(res["A"], res["B"], [op], o["col_delim"], res["norm"]):
+                n[row[0]] += 1
+    return dict(res["stats"], changed=n["Changed"], removed=n["Removed"], added=n["Added"], total=sum(n.values()))
+
+
+def compare_with_row_stats(o, cancel, progress=None):
+    """compare_files with totals that match the Differences table (used for every compare in the app)."""
+    res = compare_files(o, cancel, progress)
+    t0 = time.time()
+    if progress is not None:
+        progress("Counting differences...", 60)
+    res["stats"] = displayed_stats(res, cancel)
+    res["elapsed"] += time.time() - t0
+    return res
+
+
+def write_then_replace(path, write, cancel=None):
+    """Call write(tmp) on a file next to path, then swap it in: a cancel or an error leaves path untouched."""
+    tmp = path + ".tmp"
+    try:
+        write(tmp)
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
+        try:
+            os.replace(tmp, path)
+        except PermissionError:
+            raise RuntimeError(f"Cannot write {path}\nIf it is open in another program, close it and try again.")
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def char_statistics_text(res, cancel=None):
+    """Text of the Statistics tab for a compare result. No Tk: safe to run in a worker thread.
+
+    Returns None when res is empty or cancel (a threading.Event) is set part way through."""
+    if not res:
+        return None
+    st = res["stats"]
+    added = removed = ws = alnum = special = n = partial_lines = work = 0
+    for _, _, _, old, new in iter_changed_pairs(res):
+        if n >= MAX_STAT_PAIRS or work > STAT_WORK_LIMIT:
+            break
+        if cancel is not None and cancel.is_set():
+            return None
+        try:
+            rem, add, partial, pair_work = char_changes(old, new, cancel)
+        except Cancelled:
+            return None
+        n += 1
+        partial_lines += partial
+        work += pair_work
+        removed += len(rem)
+        added += len(add)
+        for c in rem + add:
+            if c.isspace():
+                ws += 1
+            elif c.isalnum():
+                alnum += 1
+            elif c in STAT_SPECIAL_CHARS:
+                special += 1
+    lines = [f"Changed lines: {st['changed']:,}   Removed lines: {st['removed']:,}   Added lines: {st['added']:,}", "",
+             f"Characters added: {added:,}", f"Characters removed: {removed:,}",
+             f"  - whitespace: {ws:,}", f"  - alphanumeric: {alnum:,}", f"  - special: {special:,}"]
+    if st["changed"] > n:
+        lines.append(f"\n(analysed the first {n:,} changed lines)")
+    if partial_lines:
+        lines.append(f"\n(very long changed lines compared only in part: {partial_lines:,}; "
+                     "the character counts are approximate)")
+    return "\n".join(lines)
 
 
 def main():

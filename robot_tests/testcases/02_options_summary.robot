@@ -32,8 +32,6 @@ Test Teardown     ปิดโปรแกรม
     กด Compare
     รอจนเปรียบเทียบเสร็จ
     กด Change files & options
-    กด Options
-    ส่วนต้องมองเห็น    options_panel
     จำนวน Options ที่ active ต้องเป็น    0
     ตั้งค่าตัวเลือก    ignore_whitespace    True
     ถ่ายภาพหน้าจอ    ตั้ง ignore_whitespace ตอนกาง

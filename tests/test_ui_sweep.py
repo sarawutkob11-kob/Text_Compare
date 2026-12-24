@@ -154,17 +154,12 @@ def loaded_app(app, tmp_path):
     return app, res
 
 
-def test_main_window_idle_collapsed_and_expanded(app):
+def test_main_window_idle_with_options_panel(app):
     app.root.update_idletasks()
     assert_no_arial(app.root, "idle")
     assert_no_emoji(app.root, "idle")
     assert_no_dark_colours(app.root, "idle")
-    app._set_options_expanded(True)
-    app.root.update_idletasks()
-    assert_no_arial(app.root, "idle-expanded")
-    assert_no_emoji(app.root, "idle-expanded")
-    # allowed arrows still used by the toggle button
-    assert app.options_toggle_btn.cget("text").startswith("\u25be")
+    assert app.options_panel.winfo_manager() == "pack"  # always shown, no toggle button
 
 
 def test_main_window_after_compare_collapsed(loaded_app):
@@ -178,7 +173,6 @@ def test_main_window_after_compare_collapsed(loaded_app):
 def test_main_window_after_compare_expanded(loaded_app):
     app, _ = loaded_app
     app._expand_input()
-    app._set_options_expanded(True)
     app.root.update_idletasks()
     assert_no_arial(app.root, "after-compare-expanded")
     assert_no_emoji(app.root, "after-compare-expanded",

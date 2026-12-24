@@ -17,7 +17,8 @@ HASHES = Path(__file__).parent / "golden" / "module_hashes.json"
 
 ALLOWED_NEW_PATTERNS = [r"FONT_\w+", r"COLOR_\w+", r"PAD"]
 ALLOWED_NEW_NAMES = {"paths_complete", "compare_hint", "delim_label",
-                     "summarize_options", "apply_app_style", "ui_scale", "rounded_png"}
+                     "summarize_options", "apply_app_style", "ui_scale", "rounded_png",
+                     "STAT_SPECIAL_CHARS", "STATS_INLINE_PAIRS", "stat_pair_count", "char_statistics_text"}
 ALLOWED_NEW_IMPORTS = {"import tkinter.font as tkfont", "from tkinter import font",
                        "import base64", "import zlib"}
 

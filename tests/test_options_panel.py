@@ -1,4 +1,4 @@
-"""T6: grouped Options panel, toggle button and "N active" summary.
+"""T6: grouped Options panel (always visible; the toggle button and badge were removed) and the "N active" count.
 
 Checked against docs/spec.md (AC-7, 8, 9, 20, 21, 27, 28) and docs/design.md sections 3.3, 4, 5.4,
 not against the implementation.  Nothing here calls mainloop(); files are synthetic and live in
@@ -13,8 +13,6 @@ import pytest
 
 import text_compare_tool_new as m
 
-ARROW_COLLAPSED = "\u25b8"
-ARROW_EXPANDED = "\u25be"
 DOT = "\u00b7"
 
 
@@ -34,7 +32,7 @@ def show_offscreen(app, w=1200, h=800):
 
 
 def expand(app):
-    app.options_toggle_btn.invoke()
+    """The panel is always visible now: just let Tk lay it out (kept so the tests read the same)."""
     app.root.update()
 
 
@@ -55,12 +53,14 @@ def is_disabled(w):
 
 
 def summary(app):
-    return app.options_summary_var.get()
+    """What the removed summary label showed: the active options joined by a middle dot."""
+    n, parts = m.summarize_options(app._options_state())
+    return f" {DOT} ".join(parts) if parts else "All options at default"
 
 
 def n_active(app):
-    """N parsed from the toggle button text 'x Options . N active'."""
-    return int(str(app.options_badge.cget("text")).split()[0])
+    """N shown in the collapsed bar as 'Options: N active'."""
+    return int(app.bar_options_var.get().split(":")[1].split()[0])
 
 
 def set_filters(app, rules):
@@ -68,22 +68,22 @@ def set_filters(app, rules):
     app._refresh_options_summary()
 
 
-# --------------------------------------------------------------------------- AC-20 initial state
+# --------------------------------------------------------------------------- AC-20 initial state (panel always visible)
 
-class TestInitialCollapsed:
-    def test_options_flag_false_and_panel_not_mapped(self, app):
+class TestInitialVisible:
+    def test_panel_mapped_from_the_start_and_no_toggle(self, app):
         show_offscreen(app)
-        assert app._options_expanded is False
-        assert not app.options_panel.winfo_ismapped()
+        assert app.options_panel.winfo_ismapped()
+        assert not hasattr(app, "options_toggle_btn")
+        assert not hasattr(app, "options_badge")
+        assert not hasattr(app, "_toggle_options")
+        assert not hasattr(app, "_set_options_expanded")
 
-    def test_no_option_widget_is_mapped_initially(self, app):
+    def test_option_widgets_are_mapped_initially(self, app):
         show_offscreen(app)
-        mapped = [w for w in walk(app.options_panel) if w.winfo_ismapped()]
-        assert mapped == []
+        assert any(w.winfo_ismapped() for w in walk(app.options_panel) if w is not app.options_panel)
 
-    def test_initial_toggle_text_and_summary(self, app):
-        t = str(app.options_toggle_btn.cget("text"))
-        assert t == f"{ARROW_COLLAPSED} Options"
+    def test_initial_summary_is_zero_active(self, app):
         assert summary(app) == "All options at default"
         assert app.bar_options_var.get() == "Options: 0 active"
 
@@ -91,93 +91,49 @@ class TestInitialCollapsed:
         n, parts = m.summarize_options(app._options_state())
         assert (n, parts) == (0, [])
 
-    def test_only_allowlisted_widgets_mapped_in_input_card(self, app):
-        """design section 4: mode selector, path rows, options_bar, hint, placeholder, status bar."""
-        show_offscreen(app)
-        allowed_roots = [app._paths_frame, app._old_row, app._new_row, app.options_bar, app.compare_hint_label]
-        for w in walk(app.input_card):
-            if w is app.input_card:
-                continue
-            if w.winfo_ismapped():
-                assert any(w is r or str(w).startswith(str(r) + ".") for r in allowed_roots), str(w)
-
     def test_hidden_parts_not_mapped(self, app):
         show_offscreen(app)
         assert app.header_bar.winfo_ismapped()
         assert app.mode_frame.winfo_ismapped()
-        assert app.options_toggle_btn.winfo_ismapped()
-        assert app.options_summary_label.winfo_ismapped()
         assert app.compare_btn.winfo_ismapped()
         assert app._old_row.winfo_ismapped() and app._new_row.winfo_ismapped()
-        assert app.results_placeholder.winfo_ismapped()
-        for w in (app.options_panel, app.collapsed_bar, app.results_bar, app.notebook):
+        assert not app.results_placeholder.winfo_ismapped()  # the card fills the window while idle
+        for w in (app.collapsed_bar, app.results_bar, app.notebook):
             assert not w.winfo_ismapped()
 
-    def test_compare_button_is_right_of_toggle_and_in_options_bar(self, app):
+    def test_compare_button_in_options_bar_at_the_right(self, app):
         show_offscreen(app)
         assert app.compare_btn.master is app.options_bar
-        assert app.options_toggle_btn.master is app.options_bar
-        assert app.compare_btn.winfo_rootx() > app.options_toggle_btn.winfo_rootx()
         bar_right = app.options_bar.winfo_rootx() + app.options_bar.winfo_width()
         assert app.compare_btn.winfo_rootx() + app.compare_btn.winfo_width() <= bar_right + 1
+        assert app.compare_btn.winfo_rootx() > app.options_bar.winfo_rootx() + app.options_bar.winfo_width() // 2
 
     def test_compare_button_text_and_style(self, app):
         assert str(app.compare_btn.cget("text")) == "Compare"
         assert str(app.compare_btn.cget("style")) == "Accent.TButton"
 
 
-# --------------------------------------------------------------------------- AC-7 / AC-28 toggle
+# --------------------------------------------------------------------------- AC-7 / AC-28 panel layout
 
-class TestToggle:
-    def test_invoke_expands_then_collapses(self, app):
+class TestPanelAlwaysShown:
+    def test_panel_stays_mapped_after_updates_and_option_changes(self, app):
         show_offscreen(app)
-        app.options_toggle_btn.invoke()
-        app.root.update()
-        assert app._options_expanded is True
-        assert app.options_panel.winfo_ismapped()
-        assert str(app.options_toggle_btn.cget("text")).startswith(ARROW_EXPANDED)
-        app.options_toggle_btn.invoke()
-        app.root.update()
-        assert app._options_expanded is False
-        assert not app.options_panel.winfo_ismapped()
-        assert str(app.options_toggle_btn.cget("text")).startswith(ARROW_COLLAPSED)
-
-    def test_toggle_handler_alternates_three_times(self, app):
-        show_offscreen(app)
-        seen = []
         for _ in range(3):
-            app._toggle_options()
+            app.ignore_case.set(not app.ignore_case.get())
             app.root.update()
-            seen.append(app.options_panel.winfo_ismapped())
-        assert seen == [True, False, True]
+            assert app.options_panel.winfo_ismapped()
 
-    def test_set_options_expanded_explicit(self, app):
+    def test_panel_sits_below_hint_and_compare_above_panel(self, app):
         show_offscreen(app)
-        app._set_options_expanded(True)
+        app.old_file_path.set("")  # a hint is shown while the paths are incomplete
         app.root.update()
-        assert app.options_panel.winfo_ismapped()
-        app._set_options_expanded(True)  # idempotent
-        app.root.update()
-        assert app.options_panel.winfo_ismapped()
-        app._set_options_expanded(False)
-        app.root.update()
-        assert not app.options_panel.winfo_ismapped()
-
-    def test_panel_sits_below_hint_when_expanded(self, app):
-        show_offscreen(app)
-        expand(app)
         assert app.options_panel.winfo_rooty() >= app.compare_hint_label.winfo_rooty() + app.compare_hint_label.winfo_height() - 1
         assert app.options_panel.master is app.input_card
-
-    def test_compare_button_stays_above_panel_when_expanded(self, app):
-        show_offscreen(app)
-        expand(app)
         assert app.compare_btn.winfo_ismapped()
         assert app.compare_btn.winfo_rooty() + app.compare_btn.winfo_height() <= app.options_panel.winfo_rooty() + 1
 
-    def test_all_option_widgets_mapped_after_expand(self, app):
+    def test_all_option_widgets_mapped(self, app):
         show_offscreen(app)
-        expand(app)
         labels = {"COMPARE", "COLUMNS", "SORT BEFORE COMPARE", "FILTER BEFORE COMPARE", "ENCODING", "OUTPUT"}
         shown = {str(w.cget("text")): w.winfo_ismapped() for w in find(app, ttk.Label, root=app.options_panel)}
         for lab in labels:
@@ -186,7 +142,7 @@ class TestToggle:
             assert w.winfo_ismapped()
         assert any(w.winfo_ismapped() for w in find(app, ttk.Spinbox, root=app.options_panel))
 
-    def test_values_not_reset_by_collapse_expand_cycle(self, app):
+    def test_values_kept_across_relayouts(self, app):
         app.ignore_whitespace.set(True)
         app.ignore_case.set(True)
         app.show_line_numbers.set(False)
@@ -214,44 +170,38 @@ class TestToggle:
         set_filters(app, [{"type": "contains", "pattern": "x"}])
         before = (app._options_state(), summary(app), n_active(app), app.enable_multiple_filters.get())
         show_offscreen(app)
-        for _ in range(2):
-            expand(app)
-            app._toggle_options()
+        for g in ("1300x850+-3000+-3000", "1100x760+-3000+-3000"):  # resize relays the card out
+            app.root.geometry(g)
             app.root.update()
         after = (app._options_state(), summary(app), n_active(app), app.enable_multiple_filters.get())
         assert after == before
         assert app.context_lines.get() == 7 and app.sort_column.get() == 4
         assert app.old_file_encoding.get() == "cp874" and app.new_file_encoding.get() == "cp1252"
 
-    def test_collapsing_does_not_destroy_widgets(self, app):
+    def test_resizing_does_not_destroy_widgets(self, app):
         show_offscreen(app)
         n_before = len(list(walk(app.options_panel)))
-        expand(app)
-        app._toggle_options()
+        app.root.geometry("1100x760+-3000+-3000")
         app.root.update()
         assert len(list(walk(app.options_panel))) == n_before
 
 
-# --------------------------------------------------------------------------- AC-27 always starts collapsed
+# --------------------------------------------------------------------------- AC-27 every start shows the panel
 
-class TestAlwaysStartsCollapsed:
-    def test_new_instance_collapsed_after_previous_expanded(self, app, make_tk_root, dialogs, tmp_path, monkeypatch):
+class TestEveryStartShowsPanel:
+    def test_new_instance_panel_visible(self, app, make_tk_root, dialogs, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         before = sorted(os.listdir(tmp_path))
         show_offscreen(app)
-        expand(app)
-        assert app._options_expanded
         root2 = make_tk_root()
         root2.withdraw()
         try:
             app2 = m.TextComparisonApp(root2)
             try:
-                assert app2._options_expanded is False
                 root2.geometry("1200x800+-3000+-3000")
                 root2.deiconify()
                 root2.update()
-                assert not app2.options_panel.winfo_ismapped()
-                assert str(app2.options_toggle_btn.cget("text")).startswith(ARROW_COLLAPSED)
+                assert app2.options_panel.winfo_ismapped()
             finally:
                 try:
                     root2.after_cancel(app2._after_id)
@@ -262,16 +212,16 @@ class TestAlwaysStartsCollapsed:
         assert sorted(os.listdir(tmp_path)) == before
         assert os.getcwd() == str(tmp_path)
 
-    def test_creating_and_toggling_writes_no_files(self, app, tmp_path, monkeypatch):
+    def test_creating_and_resizing_writes_no_files(self, app, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         before = sorted(os.listdir(tmp_path))
         show_offscreen(app)
-        for _ in range(3):
-            app._toggle_options()
+        for g in ("1300x850+-3000+-3000", "1100x760+-3000+-3000"):
+            app.root.geometry(g)
             app.root.update()
         assert sorted(os.listdir(tmp_path)) == before
 
-    def test_no_open_for_write_during_construction_and_toggle(self, tk_root, dialogs, tmp_path, monkeypatch):
+    def test_no_open_for_write_during_construction(self, tk_root, dialogs, tmp_path, monkeypatch):
         import builtins
         writes = []
         real_open = builtins.open
@@ -284,8 +234,7 @@ class TestAlwaysStartsCollapsed:
         monkeypatch.setattr(builtins, "open", spy)
         a = m.TextComparisonApp(tk_root)
         try:
-            a._toggle_options()
-            a._toggle_options()
+            tk_root.update()
         finally:
             tk_root.after_cancel(a._after_id)
         assert writes == []
@@ -590,13 +539,11 @@ class TestSummaryCounts:
         app.file_extension.set(" .* ")
         assert n_active(app) == 0
 
-    def test_toggle_text_arrow_follows_state_with_count(self, app):
+    def test_count_follows_options(self, app):
         app.ignore_case.set(True)
-        assert str(app.options_toggle_btn.cget("text")) == f"{ARROW_COLLAPSED} Options"
-        app._toggle_options()
-        assert str(app.options_toggle_btn.cget("text")) == f"{ARROW_EXPANDED} Options"
+        assert n_active(app) == 1
         app.ignore_case.set(False)
-        assert str(app.options_toggle_btn.cget("text")) == f"{ARROW_EXPANDED} Options"
+        assert n_active(app) == 0
 
     def test_widget_click_updates_summary_when_expanded(self, app):
         show_offscreen(app)
@@ -737,25 +684,25 @@ class TestSpinboxEmpty:
         app.root.report_callback_exception = lambda *a: errors.append(a)
         app.context_lines.set(5)
         assert summary(app) == "Context lines: 5"
-        before_text = str(app.options_toggle_btn.cget("text"))
+        assert app.bar_options_var.get() == "Options: 1 active"
+        before_count = app.bar_options_var.get()
         app.root.setvar(str(app.context_lines), "")
         app.root.update()
         assert errors == []
         assert app._options_state() is None
-        assert summary(app) == "Context lines: 5"
-        assert str(app.options_toggle_btn.cget("text")) == before_text
+        assert app.bar_options_var.get() == before_count
 
     def test_empty_sort_column_spinbox_keeps_summary(self, app):
         errors = []
         app.root.report_callback_exception = lambda *a: errors.append(a)
         app.enable_sorting.set(True)
         app.sort_mode.set("column")
-        before = summary(app)
+        before = app.bar_options_var.get()
         app.root.setvar(str(app.sort_column), "")
         app.root.update()
         assert errors == []
         assert app._options_state() is None
-        assert summary(app) == before
+        assert app.bar_options_var.get() == before
 
     def test_recovers_after_valid_value_typed(self, app):
         app.root.report_callback_exception = lambda *a: None
@@ -878,7 +825,7 @@ class TestWidgetsAndBindings:
         assert lab["OUTPUT"].winfo_rooty() > top
 
     def test_no_emoji_in_options_labels(self, app):
-        for t in texts(app.options_panel) + [str(app.options_toggle_btn.cget("text"))]:
+        for t in texts(app.options_panel):
             for c in t:
                 o = ord(c)
                 assert not (o >= 0x1F000 or 0x2700 <= o <= 0x27BF or 0x2B00 <= o <= 0x2BFF), (t, hex(o))
@@ -899,8 +846,7 @@ class TestWidgetsAndBindings:
 
     def test_original_attribute_names_kept(self, app):
         for a in ("sort_options_frame", "filter_options_frame", "encoding_widgets_frame", "filter_count_var",
-                  "options_panel", "options_bar", "options_toggle_btn", "options_summary_var",
-                  "options_summary_label", "compare_hint_var", "compare_hint_label", "compare_btn"):
+                  "options_panel", "options_bar", "compare_hint_var", "compare_hint_label", "compare_btn"):
             assert hasattr(app, a), a
 
 
@@ -964,16 +910,12 @@ class TestGeometry:
         return widget.winfo_ismapped() and widget.winfo_rooty() + widget.winfo_height() <= root_bottom + 1
 
     @pytest.mark.parametrize("size", [(1000, 700), (1161, 652)])
-    @pytest.mark.parametrize("expanded", [False, True])
-    def test_compare_cancel_status_inside_window(self, app, size, expanded):
+    def test_compare_cancel_status_inside_window(self, app, size):
         self._window(app, *size)
-        if expanded:
-            expand(app)
-            app.root.update()
         assert self._inside(app, app.compare_btn)
         assert self._inside(app, app._status_frame)
 
-    def test_notebook_has_room_when_collapsed_at_1000x700(self, app, tmp_path):
+    def test_notebook_has_room_after_compare_at_1000x700(self, app, tmp_path):
         old = tmp_path / "o.txt"
         new = tmp_path / "n.txt"
         old.write_text("a\nb\nc\n")
@@ -986,12 +928,18 @@ class TestGeometry:
         app._render_results(res)
         self._window(app, 1000, 700)
         assert app.notebook.winfo_ismapped()
-        collapsed_h = app.notebook.winfo_height()
-        assert collapsed_h >= 200  # usable when Options is collapsed (AC-18/19)
-        expand(app)
+        # card visible with a result (opened through "Change files & options"): the panel is always shown now,
+        # so the notebook only gets what is left (small at the minimum size); nothing may leave the window
+        card_visible_h = app.notebook.winfo_height()
         assert app._status_frame.winfo_ismapped()
-        assert app.notebook.winfo_height() < collapsed_h  # panel takes space from the results, not the other way
         assert self._inside(app, app.compare_btn)
+        # the normal post-compare state hides the card (input collapsed): the results get the room (AC-18/19)
+        app._last_run = "file"
+        app._collapse_input()
+        app.root.update()
+        collapsed_h = app.notebook.winfo_height()
+        assert collapsed_h >= 200
+        assert collapsed_h > card_visible_h
 
     def test_input_card_not_clipped_horizontally_when_expanded(self, app):
         self._window(app, 1000, 700)

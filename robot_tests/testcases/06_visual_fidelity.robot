@@ -85,17 +85,6 @@ Start: card และช่องกรอก
 Start: แถว Options, Compare และ hint
     เปิดจอ    start
     ตรวจ    ขอบของ widget ต้องเป็นสี    options_bar    t    \#E5E7EB
-    ตรวจ    ระยะของ widget จากขอบของ widget ต้องเป็น    options_toggle_btn    options_bar    t    16    3
-    ตรวจ    พื้นของ widget ต้องเป็นสี    options_toggle_btn    \#FFFFFF
-    ตรวจ    ขอบของ widget ต้องเป็นสี    options_toggle_btn    l    \#B8BEC7
-    ตรวจ    มุมของ widget ต้องโค้ง    options_toggle_btn    tl    \#B8BEC7
-    ตรวจ    widget ต้องแสดงอยู่    options_badge
-    ตรวจ    พื้นของ widget ต้องเป็นสี    options_badge    \#DBEAFE    3    2
-    ตรวจ    ข้อความของ widget ต้องเป็นสี    options_badge    \#1E3A8A    \#DBEAFE
-    ตรวจ    มุมของ widget ต้องโค้ง    options_badge    tl    \#DBEAFE
-    ตรวจ    widget ต้องมีฟอนต์    options_badge    Segoe UI    9    normal
-    ตรวจ    widget ต้องมีฟอนต์    options_summary_label    Segoe UI    9    normal
-    ตรวจ    ข้อความของ widget ต้องเป็นสี    options_summary_label    \#374151    \#F4F5F7
     ตรวจ    พื้นของ widget ต้องเป็นสี    compare_btn    \#93A8D8
     ตรวจ    ข้อความของ widget ต้องเป็นสี    compare_btn    \#FFFFFF    \#93A8D8
     ตรวจ    ความสูง widget ต้องไม่น้อยกว่า    compare_btn    40
@@ -123,7 +112,7 @@ StartOptions: ภาพรวมตรงกับ mockup B-StartOptions
     เปิดจอ    options
     ตรวจ    ภาพรวมต้องตรงกับ mockup    0.08
 
-StartOptions: card ช่องไฟล์ และ toggle
+StartOptions: card ช่องไฟล์
     เปิดจอ    options
     ตรวจ    ความกว้าง widget ต้องไม่เกิน    input_card    1092
     ตรวจ    widget ต้องอยู่กลางหน้าต่าง    input_card
@@ -137,12 +126,6 @@ StartOptions: card ช่องไฟล์ และ toggle
     ตรวจ    widget สองตัวต้องกว้างเท่ากัน    _old_row    _new_row
     ตรวจ    ระยะแนวนอนระหว่าง widget ต้องเป็น    _old_row    _new_row    16
     ตรวจ    widget ต้องมีฟอนต์    _old_entry    Consolas    9    normal
-    ตรวจ    พื้นของ widget ต้องเป็นสี    options_toggle_btn    \#EEF3FF
-    ตรวจ    ขอบของ widget ต้องเป็นสี    options_toggle_btn    l    \#1D4ED8
-    ตรวจ    ขอบของ widget ต้องเป็นสี    options_toggle_btn    t    \#1D4ED8
-    ตรวจ    ข้อความของ widget ต้องเป็นสี    options_toggle_btn    \#1E3A8A    \#EEF3FF
-    ตรวจ    มุมของ widget ต้องโค้ง    options_toggle_btn    tl    \#1D4ED8
-    ตรวจ    widget ต้องไม่แสดง    options_summary_label
     ตรวจ    พื้นของ widget ต้องเป็นสี    compare_btn    \#1D4ED8
     ตรวจ    ข้อความของ widget ต้องเป็นสี    compare_btn    \#FFFFFF    \#1D4ED8
     ตรวจ    ขนาด widget ต้องเป็น    compare_btn    *    38    3
@@ -155,7 +138,6 @@ StartOptions: เรียก apply_app_style ซ้ำแล้วปุ่ม 
     ตรวจ    พื้นของ widget ต้องเป็นสี    compare_btn    \#1D4ED8
     ตรวจ    ข้อความของ widget ต้องเป็นสี    compare_btn    \#FFFFFF    \#1D4ED8
     ตรวจ    มุมของ widget ต้องโค้ง    compare_btn    tl    \#1D4ED8
-    ตรวจ    พื้นของ widget ต้องเป็นสี    options_toggle_btn    \#EEF3FF
     ตรวจ    มุมของ widget ต้องเป็นสีพื้นหลังของ parent    input_card    tl    \#F4F5F7
     ตรวจ    พื้นของ widget ต้องเป็นสี    mode_frame.\#0    \#1D4ED8
 
