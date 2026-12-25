@@ -90,7 +90,7 @@ def test_empty_and_no_difference_texts(shown_app, tmp_path):
 
 
 def test_column_block_is_a_worker_job_and_cancel_is_prompt(tmp_path):
-    """400 x 400 lines in one replaced block with 60 columns: _align_block cannot be cancelled, the rest can."""
+    """400 x 400 lines in one replaced block with 60 columns: _align_block now checks cancel too, so the whole job can be cancelled."""
     res = compare(tmp_path, *col_block(60)[:2], ",")
     assert not m.char_tab_run_inline(res)
     ev, out = threading.Event(), {}
@@ -106,7 +106,7 @@ def test_column_block_is_a_worker_job_and_cancel_is_prompt(tmp_path):
     ev.set()
     th.join(30)
     assert not th.is_alive() and out["r"] is None
-    assert out["t"] - t0 < 5  # measured about 0.5 s (the alignment); the 8 s of matching is skipped
+    assert out["t"] - t0 < 5  # the alignment and the matching both stop early on cancel
 
 
 def test_new_compare_while_slices_are_inserted(mid_insert, two, tmp_path):
@@ -142,7 +142,7 @@ def view_hash_of_inline(app, res):
 
 def test_clear_results_during_a_real_column_block_calculation(shown_app, tmp_path):
     """No fake gate: Clear Results while the real worker is in a big replaced column block; the worker must end
-    soon (the alignment cannot be cancelled, about 0.5 s here) and nothing may be written afterwards."""
+    soon (the alignment checks cancel too, so this is quick) and nothing may be written afterwards."""
     app, errs = shown_app, []
     app.root.report_callback_exception = lambda *a: errs.append(a)
     res = compare(tmp_path, *col_block(60)[:2], ",")
