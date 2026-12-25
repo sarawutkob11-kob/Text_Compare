@@ -35,7 +35,9 @@ SCREEN_SIZES = {"start": (1200, 760), "options": (1200, 760), "results": (1200, 
                 "folder": (1200, 820), "filters": (960, 680), "filters_nosel": (960, 680)}
 MOCKUP_FILES = {"start": "B-Start.png", "options": "B-StartOptions.png", "results": "B-Results.png",
                 "folder": "Folder.png", "filters": "Filters.png"}
-DEFAULT_MOCKUP_DIR = (r"C:\Users\sarawut.s\AppData\Local\Temp\claude\s\328982341350\scratchpad\tc\shots")
+# folder with the mockup PNGs; the MOCKUP_DIR robot variable overrides it
+DEFAULT_MOCKUP_DIR = (os.environ.get("TEXTCOMPARE_MOCKUP_DIR")
+                      or os.path.join(os.path.dirname(os.path.abspath(__file__)), "mockups"))
 RULES = [{"type": "column", "column_pattern": "2", "condition": "equals", "value": "THB", "case_sensitive": False},
          {"type": "column", "column_pattern": "5", "condition": "greater_than", "value": "0", "case_sensitive": False}]
 
