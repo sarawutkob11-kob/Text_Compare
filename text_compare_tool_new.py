@@ -3394,7 +3394,10 @@ class TextComparisonApp:
     def _goto_prev_diff(self):
         if not self.diff_blocks:
             return
-        self.current_diff_index = (self.current_diff_index - 1) % len(self.diff_blocks)
+        if self.current_diff_index < 0:  # nothing selected yet: Previous goes to the last group
+            self.current_diff_index = len(self.diff_blocks) - 1
+        else:
+            self.current_diff_index = (self.current_diff_index - 1) % len(self.diff_blocks)
         self._highlight_current_diff()
 
     def _highlight_current_diff(self):
@@ -3787,6 +3790,9 @@ class FolderResultDialog:
         self.file_tree.grid(row=0, column=0, sticky="nsew")
         self.file_tree.bind("<Configure>", self._resize_columns)
         self.listbox = self.FileList(self, self.file_tree)
+        # break the cycle dialog <-> listbox on close: the garbage collector may run in a worker thread, and the
+        # tk variables of this dialog must not be freed there
+        top.bind("<Destroy>", lambda e: e.widget is top and setattr(self.listbox, "d", None), add="+")
         self._handled = ()
         self.file_tree.bind("<<TreeviewSelect>>", self._on_tree_select)
         self.file_tree.bind("<Double-Button-1>", self._on_double_click)
@@ -3808,8 +3814,18 @@ class FolderResultDialog:
         self.blocks = []
         self.block_idx = -1
         self._syncing = False
-        panes = ttk.Frame(rbody, style="Plain.TFrame")
+        # preview calculated in a worker (_start_preview): _preview_gen tags the messages in _preview_q
+        self._preview_q = queue.Queue()
+        self._preview_gen = 0
+        self._preview_running = False
+        self._preview_cancel = threading.Event()
+        self._preview_job = None
+        top.bind("<Destroy>", lambda e: e.widget is top and self._stop_preview(), add="+")
+        panes = self._panes = ttk.Frame(rbody, style="Plain.TFrame")
         panes.pack(fill=tk.BOTH, expand=True)
+        # shown above the panes only when some lines are not coloured in full (_set_note)
+        self._note_label = ttk.Label(rbody, style="Warn.TLabel", background=COLOR_SURFACE)
+        self._note_label.bind("<Configure>", lambda e: e.widget.configure(wraplength=e.width))
         panes.grid_rowconfigure(0, weight=1)
         extra = max(0, px(22) - tkfont.Font(root=top, font=FONT_MONO_SMALL).metrics("linespace"))
         spacing = {"spacing1": extra // 2, "spacing3": extra - extra // 2}
@@ -3938,10 +3954,24 @@ class FolderResultDialog:
     def _clear_texts(self):
         self.blocks = []
         self.block_idx = -1
+        self._writable(True)
         for tw in (self.left_text, self.right_text, *self._gutters):
-            tw.config(state=tk.NORMAL)
             tw.delete("1.0", tk.END)
-            tw.config(state=tk.DISABLED)
+        self._writable(False)
+
+    def _writable(self, on, bindings=True):
+        """Allow or stop inserting; bindings=False keeps the keyboard from editing panes left writable between
+        two slices (see TextComparisonApp._sbs_writable)."""
+        for tw in (self.left_text, self.right_text, *self._gutters):
+            tw.config(state=tk.NORMAL if on else tk.DISABLED)
+            tw.bindtags((str(tw),) + (("Text",) if bindings else ()) + (str(self.top), "all"))
+
+    def _set_note(self, limited):
+        self._note_label.configure(text=limited_lines_note(limited))
+        if limited:
+            self._note_label.pack(fill=tk.X, padx=self._px(12), pady=self._px(6), before=self._panes)
+        else:
+            self._note_label.pack_forget()
 
     @staticmethod
     def _split_rows(segs):
@@ -3954,11 +3984,12 @@ class FolderResultDialog:
                 cur.append((text, tag))
         return rows
 
-    def _preview_segments(self, L, R):
+    @classmethod
+    def _preview_segments(cls, L, R):
         """Turn build_side_by_side output into content segments + gutter segments per pane."""
         out = ([], [], [], [])  # left content, right content, left gutter, right gutter
         lines = ("removed_line", "added_line", "filler_line")
-        for lrow, rrow in zip(self._split_rows(L), self._split_rows(R)):
+        for lrow, rrow in zip(cls._split_rows(L), cls._split_rows(R)):
             sides = []
             for row in (lrow, rrow):
                 num = row[0][0].strip().rstrip(":") if row and row[0][1] == "line_number" else ""
@@ -4026,7 +4057,9 @@ class FolderResultDialog:
     def _on_select(self):
         e = self._current()
         self._handled = self.listbox.curselection()
+        self._stop_preview()
         self._clear_texts()
+        self._set_note([])
         self.detail_var.set("")
         if not e:
             self.title_var.set("")
@@ -4044,14 +4077,71 @@ class FolderResultDialog:
             return
         res = e["res"]
         stats = res["stats"]
-        L, R, self.blocks = TextComparisonApp.build_side_by_side(res, True)
-        lc, rc, lg, rg = self._preview_segments(L, R)
-        for tw, segs in ((self.left_text, lc), (self.right_text, rc), (self.left_gutter, lg),
-                         (self.right_gutter, rg)):
-            self._set_text(tw, segs)
+        inline = sbs_run_inline(res)
+        if inline:
+            L, R, self.blocks = TextComparisonApp.build_side_by_side(res, True)
+            lc, rc, lg, rg = self._preview_segments(L, R)
+            for tw, segs in ((self.left_text, lc), (self.right_text, rc), (self.left_gutter, lg),
+                             (self.right_gutter, rg)):
+                self._set_text(tw, segs)
         self.detail_var.set(
             f"{stats['changed']:,} changed \u00b7 {stats['removed']:,} removed \u00b7 {stats['added']:,} added"
             if stats["total"] else "identical")
+        if inline:
+            self._step(1)
+        else:
+            self._start_preview(res)
+
+    def _stop_preview(self):
+        """Drop any running calculation or insertion: its result is ignored and the worker stops early. Also
+        runs while the window is being destroyed, so it must not touch the other widgets."""
+        self._preview_cancel.set()
+        self._preview_cancel = threading.Event()
+        self._preview_gen += 1
+        self._preview_running = False
+        if self._preview_job:
+            self.top.after_cancel(self._preview_job)
+            self._preview_job = None
+
+    def _start_preview(self, res):
+        # long lines: same scheme as TextComparisonApp._fill_side_by_side_tab, with a queue of its own
+        self._preview_running = True
+        self._set_text(self.left_text, [("Calculating...", "")])
+        # the worker gets no reference to the dialog: its tk variables must not be freed in that thread
+        threading.Thread(target=folder_preview_worker, daemon=True,
+                         args=(res, self._preview_gen, self._preview_cancel, self._preview_q)).start()
+        self._preview_job = self.top.after(20, self._poll_preview)
+
+    def _poll_preview(self):
+        self._preview_job = None
+        try:
+            gen, batches, blocks, limited = self._preview_q.get_nowait()
+            while gen != self._preview_gen:  # another file was selected since that worker started
+                gen, batches, blocks, limited = self._preview_q.get_nowait()
+        except queue.Empty:
+            self._preview_job = self.top.after(20, self._poll_preview)
+            return
+        self._set_note(limited)
+        self._clear_texts()
+        self._writable(True, bindings=False)
+        self._insert_preview_slice(batches, blocks, 0)
+
+    def _insert_preview_slice(self, batches, blocks, pos):
+        """Insert batches[pos:] a slice at a time: Tk is slow with many coloured pieces."""
+        self._preview_job = None
+        end = time.perf_counter() + CHAR_TAB_SLICE_SECONDS
+        while pos < len(batches):  # at least one step, however late this runs
+            for tw, segs in zip((self.left_text, self.right_text, *self._gutters), batches[pos]):
+                TextComparisonApp._bulk_insert(tw, segs)
+            pos += 1
+            if time.perf_counter() >= end:
+                break
+        if pos < len(batches):
+            self._preview_job = self.top.after(5, self._insert_preview_slice, batches, blocks, pos)
+            return
+        self._writable(False)
+        self.blocks = blocks  # only now: Next / Previous need all the rows
+        self._preview_running = False
         self._step(1)
 
     def _open_in_main(self):
@@ -4604,6 +4694,40 @@ def split_long_pieces(segs):
         for n, i in enumerate(range(0, len(text), SBS_PIECE_CHARS)):
             out.append((text[i:i + SBS_PIECE_CHARS], (tag, "piece") if n % 2 and tag else "piece" if n % 2 else tag))
     return out
+
+
+def preview_batches(parts, size=100):
+    """Cut the four piece lists of FolderResultDialog._preview_segments into batches of whole rows, about size
+    pieces each: line numbers and text then stay side by side while they are inserted."""
+    sources = [iter(p) for p in parts]
+    batches, batch = [], ([], [], [], [])
+    for _ in range(sum(text == "\n" for text, _ in parts[2])):  # rows, counted in the line number column
+        for source, out in zip(sources, batch):
+            for piece in source:
+                out.append(piece)
+                if piece[0] == "\n":
+                    break
+        if max(map(len, batch)) >= size:
+            batches.append(batch)
+            batch = ([], [], [], [])
+    return batches + [batch] if batch[2] else batches
+
+
+def folder_preview_worker(res, gen, cancel, out):
+    """Preview of the folder window for a result with long lines: puts (gen, batches, blocks, limited) in the
+    queue out, nothing once cancel is set. No Tk: runs in a worker thread."""
+    limited = []
+    try:
+        L, R, blocks = TextComparisonApp.build_side_by_side(res, True, cancel, limited)
+        lc, rc, lg, rg = FolderResultDialog._preview_segments(L, R)
+        batches = preview_batches((split_long_pieces(lc), split_long_pieces(rc), lg, rg))
+    except Cancelled:
+        return
+    except Exception as e:
+        traceback.print_exc()
+        batches, blocks, limited = [([(f"Preview failed: {e}", "")], [], [], [])], [], []
+    if not cancel.is_set():
+        out.put((gen, batches, blocks, limited))
 
 
 def main():
