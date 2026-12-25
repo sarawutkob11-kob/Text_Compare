@@ -412,13 +412,19 @@ ALIGN_MAX_CELLS = 160000
 
 
 # monotone alignment of a replaced block: pairs as many lines as possible, preferring those sharing columns
-def _align_block(al, bl, delim, norm):
+def _align_block(al, bl, delim, norm, cancel=None):
     na, nb = len(al), len(bl)
     if na * nb > ALIGN_MAX_CELLS:
         return None
     fix = (lambda s: norm(s)) if norm else (lambda s: s)
-    sa = [[fix(c) for c in x.split(delim)] for x in al]
-    sb = [[fix(c) for c in x.split(delim)] for x in bl]
+
+    def cells(x):
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
+        return [fix(c) for c in x.split(delim)]
+
+    sa = [cells(x) for x in al]
+    sb = [cells(x) for x in bl]
 
     def sim(x, y):
         n = max(len(x), len(y))
@@ -428,6 +434,9 @@ def _align_block(al, bl, delim, norm):
     pair = [[None] * (nb + 1) for _ in range(na + 1)]
     for i in range(na - 1, -1, -1):
         for j in range(nb - 1, -1, -1):
+            # per pair, not per row: with a single line on one side a row is the whole job
+            if cancel is not None and cancel.is_set():
+                raise Cancelled()
             s = sim(sa[i], sb[j]) + 0.01
             b = max(best[i + 1][j], best[i][j + 1])
             if s + best[i + 1][j + 1] >= b:
@@ -452,13 +461,13 @@ def _align_block(al, bl, delim, norm):
     return out
 
 
-def iter_diff_rows(A, B, ops, col_delim=None, norm=None):
+def iter_diff_rows(A, B, ops, col_delim=None, norm=None, cancel=None):
     al, bl, an, bn = A.lines, B.lines, A.nums, B.nums
     for tag, i1, i2, j1, j2 in ops:
         if tag == "equal":
             continue
         if tag == "replace" and col_delim:
-            plan = _align_block(al[i1:i2], bl[j1:j2], col_delim, norm)
+            plan = _align_block(al[i1:i2], bl[j1:j2], col_delim, norm, cancel)
             if plan is not None:
                 for i, j in plan:
                     if i is not None and j is not None:
@@ -528,10 +537,10 @@ def _key_text(old, new, delim, kmaps):
 
 
 # one row per differing column of a changed line; other rows keep the whole line
-def iter_column_diff_rows(A, B, ops, col_delim=None, norm=None, with_segs=False):
+def iter_column_diff_rows(A, B, ops, col_delim=None, norm=None, with_segs=False, cancel=None):
     headers = _header_pair(A, B, col_delim)
     kmaps = (_key_map(headers[0]), _key_map(headers[1])) if headers else ({}, {})
-    for typ, onum, nnum, old, new in iter_diff_rows(A, B, ops, col_delim, norm):
+    for typ, onum, nnum, old, new in iter_diff_rows(A, B, ops, col_delim, norm, cancel):
         label = _line_label(onum, nnum)
         cols = diff_columns(old, new, col_delim, norm) if typ == "Changed" else []
         keys = _key_text(old, new, col_delim, kmaps) if headers else ""
@@ -3557,7 +3566,8 @@ class TextComparisonApp:
 
         def work(progress, cancel):
             progress("Writing Excel...", 10)
-            rows = iter_column_diff_rows(A, B, res["ops"], o["col_delim"], res["norm"], with_segs=True)
+            rows = iter_column_diff_rows(A, B, res["ops"], o["col_delim"], res["norm"], with_segs=True,
+                                         cancel=cancel)
             sheets = export_diff_to_excel(path, meta, rows, st["total"], progress, cancel)
             return path, sheets
 
@@ -4426,9 +4436,10 @@ def stats_run_inline(res):
     return True
 
 
-def iter_changed_pairs(res):
-    """The "Changed" rows of the Differences table, one per line pair."""
-    rows = iter_diff_rows(res["A"], res["B"], res["ops"], res["opts"]["col_delim"], res["norm"])
+def iter_changed_pairs(res, cancel=None):
+    """The "Changed" rows of the Differences table, one per line pair. Raises Cancelled once cancel is set
+    while a block is being aligned (column detection)."""
+    rows = iter_diff_rows(res["A"], res["B"], res["ops"], res["opts"]["col_delim"], res["norm"], cancel)
     return (r for r in rows if r[0] == "Changed")
 
 
@@ -4489,7 +4500,7 @@ def displayed_stats(res, cancel=None):
         elif tag == "insert":
             n["Added"] += j2 - j1
         elif tag == "replace":
-            for row in iter_diff_rows(res["A"], res["B"], [op], o["col_delim"], res["norm"]):
+            for row in iter_diff_rows(res["A"], res["B"], [op], o["col_delim"], res["norm"], cancel):
                 n[row[0]] += 1
     return dict(res["stats"], changed=n["Changed"], removed=n["Removed"], added=n["Added"], total=sum(n.values()))
 
@@ -4532,27 +4543,27 @@ def char_statistics_text(res, cancel=None):
         return None
     st = res["stats"]
     added = removed = ws = alnum = special = n = partial_lines = work = 0
-    for _, _, _, old, new in iter_changed_pairs(res):
-        if n >= MAX_STAT_PAIRS or work > STAT_WORK_LIMIT:
-            break
-        if cancel is not None and cancel.is_set():
-            return None
-        try:
+    try:
+        for _, _, _, old, new in iter_changed_pairs(res, cancel):
+            if n >= MAX_STAT_PAIRS or work > STAT_WORK_LIMIT:
+                break
+            if cancel is not None and cancel.is_set():
+                return None
             rem, add, partial, pair_work = char_changes(old, new, cancel)
-        except Cancelled:
-            return None
-        n += 1
-        partial_lines += partial
-        work += pair_work
-        removed += len(rem)
-        added += len(add)
-        for c in rem + add:
-            if c.isspace():
-                ws += 1
-            elif c.isalnum():
-                alnum += 1
-            elif c in STAT_SPECIAL_CHARS:
-                special += 1
+            n += 1
+            partial_lines += partial
+            work += pair_work
+            removed += len(rem)
+            added += len(add)
+            for c in rem + add:
+                if c.isspace():
+                    ws += 1
+                elif c.isalnum():
+                    alnum += 1
+                elif c in STAT_SPECIAL_CHARS:
+                    special += 1
+    except Cancelled:
+        return None
     lines = [f"Changed lines: {st['changed']:,}   Removed lines: {st['removed']:,}   Added lines: {st['added']:,}", "",
              f"Characters added: {added:,}", f"Characters removed: {removed:,}",
              f"  - whitespace: {ws:,}", f"  - alphanumeric: {alnum:,}", f"  - special: {special:,}"]
@@ -4604,7 +4615,10 @@ def char_change_segments(res, cancel=None):
     Returns None when cancel (a threading.Event) is set part way through."""
     st = res["stats"]
     segs = [("🔤 CHARACTER-LEVEL ANALYSIS\n" + "=" * 50 + "\n\n", "")]
-    pairs = list(islice(iter_changed_pairs(res), MAX_CHAR_TAB))
+    try:
+        pairs = list(islice(iter_changed_pairs(res, cancel), MAX_CHAR_TAB))
+    except Cancelled:
+        return None
     if not pairs:
         segs.append(("No modified lines to analyse"
                      + (f" ({st['removed']:,} removed / {st['added']:,} added lines only)." if st["total"] else "."), ""))
