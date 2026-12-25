@@ -3105,6 +3105,8 @@ class TextComparisonApp:
                 segs.append((f"\n… output truncated after {MAX_UNIFIED_LINES:,} lines — "
                              "use 'Save diff to file' or Excel export for the full result …\n", "hunk_header"))
                 break
+            if kind in (" ", "+", "-"):
+                text = limit_unified_line(text)
             if kind in char_tag:
                 segs.append((text[0], char_tag[kind]))
                 segs.append((text[1:], tag_for[kind]))
@@ -4633,6 +4635,20 @@ def char_change_segments(res, cancel=None):
 SBS_LINE_PIECES = 40  # coloured pieces kept per long line (STAT_LONG_LINE characters or more)
 SBS_PIECE_CHARS = 1000  # longer pieces are split when inserted: scrolling sideways draws whole pieces
 SBS_INLINE_WORK = 10_000_000  # matching work done on the main thread, at most about 0.3 second
+
+
+# Unified diff tab: Tk lays out every character of a very long line again on each scroll, so the text widget
+# gets at most UNIFIED_LINE_CHARS characters per line. The file and Excel exports keep the full line.
+UNIFIED_LINE_CHARS = 1000
+
+
+def limit_unified_line(text):
+    """text = one unified diff line: a prefix character, the content and a newline. Cut long content, say so."""
+    body = text[1:-1] if text.endswith("\n") else text[1:]
+    if len(body) <= UNIFIED_LINE_CHARS:
+        return text
+    hidden = len(body) - UNIFIED_LINE_CHARS
+    return f"{text[0]}{body[:UNIFIED_LINE_CHARS]} … [+{hidden:,} chars hidden]\n"
 
 
 def sbs_run_inline(res):
