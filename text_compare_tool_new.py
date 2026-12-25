@@ -1625,6 +1625,13 @@ class TextComparisonApp:
         self._charchg_running = False
         self._charchg_cancel = threading.Event()
         self._charchg_job = None
+        # and for the Side by side tab; _sbs_show_nums is "Show line numbers" at the time of the compare
+        self._sbs_for = None
+        self._sbs_gen = 0
+        self._sbs_running = False
+        self._sbs_cancel = threading.Event()
+        self._sbs_job = None
+        self._sbs_show_nums = True
         self._create_ui()
         # Add proper window close protocol
         self.root.protocol("WM_DELETE_WINDOW", self._on_closing)
@@ -1634,6 +1641,7 @@ class TextComparisonApp:
         self._cancel.set()
         self._stats_cancel.set()
         self._stop_charchg_worker()
+        self._stop_sbs_worker()
         self._cancel_layout_jobs()
         try:
             self.root.after_cancel(self._after_id)
@@ -2454,12 +2462,18 @@ class TextComparisonApp:
         utf.grid_rowconfigure(0, weight=1)
         utf.grid_columnconfigure(0, weight=1)
 
-        sbs_frame = self._tab_frame("Side by side")
+        # filled at once for small results, else when the tab is first opened (see _fill_side_by_side_tab)
+        sbs_frame = self.sbs_frame = self._tab_frame("Side by side")
         sbt = self._tab_toolbar(sbs_frame)
         self._tab_button(sbt, "Next Difference", self._goto_next_diff)
         self._tab_button(sbt, "Previous Difference", self._goto_prev_diff)
-        content = ttk.Frame(sbs_frame, style="Surface.TFrame", padding=(px(10), px(8)))
+        content = self._sbs_content = ttk.Frame(sbs_frame, style="Surface.TFrame", padding=(px(10), px(8)))
         content.pack(fill=tk.BOTH, expand=True)
+        # shown above the panes only when some lines are not coloured in full (_set_sbs_note)
+        self.sbs_note_var = tk.StringVar(value="")
+        self._sbs_note_label = ttk.Label(sbs_frame, textvariable=self.sbs_note_var, style="Warn.TLabel",
+                                         background=COLOR_SURFACE)
+        self._sbs_note_label.bind("<Configure>", lambda e: e.widget.configure(wraplength=e.width))
 
         left_frame = ttk.LabelFrame(content, text="Original File", style="Surface.TLabelframe")
         left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 2))
@@ -2776,6 +2790,8 @@ class TextComparisonApp:
                     self._on_stats_ready(*msg[1:])
                 elif kind == "charchg":
                     self._on_charchg_ready(*msg[1:])
+                elif kind == "sbs":
+                    self._on_sbs_ready(*msg[1:])
                 elif kind == "done":
                     self._set_busy(False)
                     try:
@@ -3099,7 +3115,12 @@ class TextComparisonApp:
         w.config(state=tk.DISABLED)
 
     @staticmethod
-    def build_side_by_side(res, shownum):
+    def build_side_by_side(res, shownum, cancel=None, limited=None):
+        """(left pieces, right pieces, [(first row, last row) of each difference]).
+
+        cancel: a threading.Event; raises Cancelled when it is set part way through. limited: a list; when
+        given, long lines get at most SBS_LINE_PIECES coloured pieces (limit_char_pieces) and the (old, new)
+        line numbers of the lines cut this way are added to it."""
         A, B, ops, o = res["A"], res["B"], res["ops"], res["opts"]
         show_all = (len(A.lines) + len(B.lines)) <= FULL_VIEW_LIMIT
         ctx = o["context"]
@@ -3115,6 +3136,8 @@ class TextComparisonApp:
         line_tags = ("removed_line", "added_line", "filler_line")
 
         def add_row(lseg, rseg):
+            if cancel is not None and cancel.is_set():
+                raise Cancelled()
             # tag the newline too so the highlight spans the full row width
             L.extend(lseg)
             L.append(("\n", lseg[-1][1] if lseg and lseg[-1][1] in line_tags else ""))
@@ -3161,6 +3184,10 @@ class TextComparisonApp:
                     if tag == "replace" and char_pairs < MAX_CHAR_PAIRS_SBS:
                         ls, rs = char_segments(old, new)
                         char_pairs += 1
+                        if limited is not None and max(len(old), len(new)) >= STAT_LONG_LINE:
+                            ls, rs, cut = limit_char_pieces(ls, rs)
+                            if cut:
+                                limited.append((A.nums[i1 + k], B.nums[j1 + k]))
                     else:
                         ls, rs = [(old, "removed_line")], [(new, "added_line")]
                     lseg = num(A.nums[i1 + k]) + ls
@@ -3182,14 +3209,104 @@ class TextComparisonApp:
             add_row([(msg, "hunk_header")], [(msg, "hunk_header")])
         return L, R, blocks
 
-    def _display_side_by_side(self, res):
-        L, R, self.diff_blocks = self.build_side_by_side(res, self.show_line_numbers.get())
+    def _display_side_by_side(self, res=None):
+        """Drop what the tab shows (and any running calculation); fill it right away when res is cheap."""
+        self._stop_sbs_worker()
+        self._sbs_for = None
+        self._sbs_show_nums = self.show_line_numbers.get()
+        self._set_sbs_note([])
+        if res is not None and sbs_run_inline(res):
+            L, R, blocks = self.build_side_by_side(res, self._sbs_show_nums)
+            self._set_sbs_text(L, R)
+            self.diff_blocks = blocks
+            self._sbs_for = res
+        else:
+            # a selected tab is refilled by the idle _on_tab_changed that _reset_statistics_tab schedules
+            self._set_sbs_text([], [])
+
+    def _set_sbs_text(self, L, R):
+        self.diff_blocks = []
         self.current_diff_index = -1
+        self._sbs_writable(True)
         for widget, segs in ((self.left_text, L), (self.right_text, R)):
-            widget.config(state=tk.NORMAL)
             widget.delete("1.0", tk.END)
             self._bulk_insert(widget, segs)
-            widget.config(state=tk.DISABLED)
+        self._sbs_writable(False)
+
+    def _sbs_writable(self, on, bindings=True):
+        """Allow or stop inserting. While a result is inserted slice by slice the panes stay writable, as
+        every change of state makes Tk lay out the whole visible text again; bindings=False then keeps the
+        keyboard from editing them."""
+        for w in (self.left_text, self.right_text):
+            w.config(state=tk.NORMAL if on else tk.DISABLED)
+            w.bindtags((str(w),) + (("Text",) if bindings else ()) + (str(w.winfo_toplevel()), "all"))
+
+    def _set_sbs_note(self, limited):
+        self.sbs_note_var.set(limited_lines_note(limited))
+        if limited:
+            self._sbs_note_label.pack(fill=tk.X, padx=self._px(10), pady=(self._px(8), 0),
+                                      before=self._sbs_content)
+        else:
+            self._sbs_note_label.pack_forget()
+
+    def _stop_sbs_worker(self):
+        """Drop any running calculation or insertion: its result is ignored and the worker stops early."""
+        self._sbs_cancel.set()
+        self._sbs_cancel = threading.Event()
+        self._sbs_gen += 1
+        self._sbs_running = False
+        if self._sbs_job:
+            self.root.after_cancel(self._sbs_job)
+            self._sbs_job = None
+
+    def _fill_side_by_side_tab(self):
+        # long lines or large results: same scheme as _fill_character_tab, "sbs" queue message
+        res = self.result
+        if res is None or self._sbs_for is res or self._sbs_running:
+            return
+        gen, cancel, shownum = self._sbs_gen, self._sbs_cancel, self._sbs_show_nums
+        self._sbs_running = True
+        self._set_sbs_text([("Calculating...", "")], [])
+
+        def worker():
+            limited = []
+            try:
+                L, R, blocks = self.build_side_by_side(res, shownum, cancel, limited)
+                L, R = split_long_pieces(L), split_long_pieces(R)
+            except Cancelled:
+                return
+            except Exception as e:
+                traceback.print_exc()
+                L, R, blocks, limited = [(f"Side by side failed: {e}", "")], [], [], []
+            self._q.put(("sbs", gen, res, L, R, blocks, limited))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_sbs_ready(self, gen, res, L, R, blocks, limited):
+        if gen != self._sbs_gen:
+            return  # a newer result (or a clear) replaced the one this worker analysed
+        self._set_sbs_note(limited)
+        self._set_sbs_text([], [])
+        self._sbs_writable(True, bindings=False)
+        self._insert_sbs_slice(res, L, R, blocks, 0)
+
+    def _insert_sbs_slice(self, res, L, R, blocks, pos):
+        """Insert L[pos:] and R[pos:] a slice at a time: Tk is slow with many coloured pieces."""
+        self._sbs_job = None
+        end = time.perf_counter() + CHAR_TAB_SLICE_SECONDS
+        while True:  # at least one step, however late this runs
+            self._bulk_insert(self.left_text, L[pos:pos + 100])
+            self._bulk_insert(self.right_text, R[pos:pos + 100])
+            pos += 100
+            if pos >= max(len(L), len(R)) or time.perf_counter() >= end:
+                break
+        if pos < max(len(L), len(R)):
+            self._sbs_job = self.root.after(5, self._insert_sbs_slice, res, L, R, blocks, pos)
+            return
+        self._sbs_writable(False)
+        self.diff_blocks = blocks  # only now: Next Difference needs all the rows
+        self._sbs_running = False
+        self._sbs_for = res
 
     def _update_character_diff_tab(self, res):
         """Compute and show the tab at once, on the main thread (small results only, see char_tab_run_inline)."""
@@ -3341,6 +3458,8 @@ class TextComparisonApp:
                 self._fill_statistics_tab()
             elif tab == str(self.char_frame):
                 self._fill_character_tab()
+            elif tab == str(self.sbs_frame):
+                self._fill_side_by_side_tab()
         except tk.TclError:
             pass
 
@@ -3506,9 +3625,7 @@ class TextComparisonApp:
     def _clear_file_result(self):
         """Empty the file-pair result (tabs, results bar, stats) and disable Export."""
         self.result = None
-        self.diff_blocks = []
-        self.current_diff_index = -1
-        for tw in (self.summary_text, self.unified_text, self.left_text, self.right_text):
+        for tw in (self.summary_text, self.unified_text):
             tw.config(state=tk.NORMAL)
             tw.delete("1.0", tk.END)
             tw.config(state=tk.DISABLED)
@@ -3522,6 +3639,7 @@ class TextComparisonApp:
         for v in (self.res_total_var, self.res_changed_var, self.res_removed_var, self.res_added_var,
                   self.res_time_var):
             v.set("")
+        self._display_side_by_side()
         self._reset_character_tab()
         self._reset_statistics_tab()
 
@@ -4418,6 +4536,74 @@ def char_change_segments(res, cancel=None):
     if st["changed"] > MAX_CHAR_TAB:
         segs.append((f"… first {MAX_CHAR_TAB} of {st['changed']:,} modified lines shown …\n", "hunk_header"))
     return segs
+
+
+# Side by side tab. The time goes into Tk, not into comparing: inserting and laying out a line grows with the
+# square of its number of coloured pieces, and laying out the visible lines cannot be split into slices.
+SBS_LINE_PIECES = 40  # coloured pieces kept per long line (STAT_LONG_LINE characters or more)
+SBS_PIECE_CHARS = 1000  # longer pieces are split when inserted: scrolling sideways draws whole pieces
+SBS_INLINE_WORK = 10_000_000  # matching work done on the main thread, at most about 0.3 second
+
+
+def sbs_run_inline(res):
+    """True when the Side by side tab is cheap enough to fill on the main thread: short lines only."""
+    al, bl = res["A"].lines, res["B"].lines
+    if max(map(len, al), default=0) >= STAT_LONG_LINE or max(map(len, bl), default=0) >= STAT_LONG_LINE:
+        return False
+    work = 0
+    for tag, i1, i2, j1, j2 in res["ops"]:
+        if tag == "replace":
+            # lines of equal length are compared position by position, the others by matching
+            work += sum(len(x) * len(y) for x, y in zip(al[i1:i2], bl[j1:j2]) if len(x) != len(y))
+            if work > SBS_INLINE_WORK:
+                return False
+    return True
+
+
+def limit_char_pieces(ls, rs):
+    """Cut the char_segments of a line pair down to about SBS_LINE_PIECES pieces per side.
+
+    The first ones stay as they are; from there to the last difference all is one changed piece per side, so
+    no difference is left without colour. Returns (left, right, True when something was cut)."""
+    if max(len(ls), len(rs)) <= SBS_LINE_PIECES:
+        return ls, rs, False
+    # the equal pieces are the same ones on both sides: cut after one of them, keep the common end
+    le = [i for i, (_, g) in enumerate(ls) if g == "removed_line"]
+    re_ = [i for i, (_, g) in enumerate(rs) if g == "added_line"]
+    keep = SBS_LINE_PIECES // 2 - 1
+    li, ri = le[keep - 1] + 1, re_[keep - 1] + 1
+    tail = 1 if le[-1] == len(ls) - 1 and re_[-1] == len(rs) - 1 else 0
+    out = []
+    for segs, start, tag in ((ls, li, "removed_char"), (rs, ri, "added_char")):
+        stop = len(segs) - tail
+        middle = "".join(t for t, _ in segs[start:stop])
+        out.append(segs[:start] + ([(middle, tag)] if middle else []) + segs[stop:])
+    return out[0], out[1], True
+
+
+def limited_lines_note(limited):
+    """Message for the lines cut by limit_char_pieces, given their (old, new) line numbers."""
+    if not limited:
+        return ""
+    shown = ", ".join(str(old) if old == new else f"{old}/{new}" for old, new in limited[:5])
+    more = ", \u2026" if len(limited) > 5 else ""
+    lines = "lines" if len(limited) > 1 else "line"
+    return (f"\u26a0 {len(limited):,} long {lines} with many changes (line {shown}{more}): "
+            f"only about the first {SBS_LINE_PIECES // 2} changes are coloured one by one, "
+            "the rest of the line is coloured as one change.")
+
+
+def split_long_pieces(segs):
+    """Split long texts into pieces Tk can draw one by one. Tk joins neighbours with the same tags, so every
+    other piece gets the tag "piece", which has no colours."""
+    out = []
+    for text, tag in segs:
+        if len(text) <= SBS_PIECE_CHARS:
+            out.append((text, tag))
+            continue
+        for n, i in enumerate(range(0, len(text), SBS_PIECE_CHARS)):
+            out.append((text[i:i + SBS_PIECE_CHARS], (tag, "piece") if n % 2 and tag else "piece" if n % 2 else tag))
+    return out
 
 
 def main():

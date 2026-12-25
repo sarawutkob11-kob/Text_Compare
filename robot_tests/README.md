@@ -38,6 +38,9 @@ folder with the mockup PNGs (`B-Start.png`, `B-StartOptions.png`, `B-Results.png
 python -m robot --outputdir robot_tests/results -v MOCKUP_DIR:<path to tc/shots> robot_tests/testcases/06_visual_fidelity.robot
 ```
 
+Without `-v MOCKUP_DIR:` the folder is taken from the environment variable `TEXTCOMPARE_MOCKUP_DIR`,
+else `robot_tests/mockups/` (the PNGs are not part of this repo).
+
 Every `ตรวจ` line is one checklist item; a FAIL means "does not match the design". The pairs
 (mockup, app, diff, and `<screen>.html` side by side at width 1200) are written to
 `results/visual/`.
