@@ -461,13 +461,16 @@ def _align_block(al, bl, delim, norm, cancel=None):
     return out
 
 
-def iter_diff_rows(A, B, ops, col_delim=None, norm=None, cancel=None):
+# plans: {(i1, i2, j1, j2): _align_block result} of replaced blocks already aligned (skips doing it again)
+def iter_diff_rows(A, B, ops, col_delim=None, norm=None, cancel=None, plans=None):
     al, bl, an, bn = A.lines, B.lines, A.nums, B.nums
     for tag, i1, i2, j1, j2 in ops:
         if tag == "equal":
             continue
         if tag == "replace" and col_delim:
-            plan = _align_block(al[i1:i2], bl[j1:j2], col_delim, norm, cancel)
+            key = (i1, i2, j1, j2)
+            plan = plans[key] if plans is not None and key in plans else _align_block(
+                al[i1:i2], bl[j1:j2], col_delim, norm, cancel)
             if plan is not None:
                 for i, j in plan:
                     if i is not None and j is not None:
@@ -537,10 +540,10 @@ def _key_text(old, new, delim, kmaps):
 
 
 # one row per differing column of a changed line; other rows keep the whole line
-def iter_column_diff_rows(A, B, ops, col_delim=None, norm=None, with_segs=False, cancel=None):
+def iter_column_diff_rows(A, B, ops, col_delim=None, norm=None, with_segs=False, cancel=None, plans=None):
     headers = _header_pair(A, B, col_delim)
     kmaps = (_key_map(headers[0]), _key_map(headers[1])) if headers else ({}, {})
-    for typ, onum, nnum, old, new in iter_diff_rows(A, B, ops, col_delim, norm, cancel):
+    for typ, onum, nnum, old, new in iter_diff_rows(A, B, ops, col_delim, norm, cancel, plans):
         label = _line_label(onum, nnum)
         cols = diff_columns(old, new, col_delim, norm) if typ == "Changed" else []
         keys = _key_text(old, new, col_delim, kmaps) if headers else ""
@@ -3078,7 +3081,8 @@ class TextComparisonApp:
         shown = 0
         truncated = False
         for n, (typ, onum, nnum, col, otext, ntext, desc, _a, _b) in enumerate(
-                iter_column_diff_rows(res["A"], res["B"], res["ops"], o["col_delim"], res["norm"]), 1):
+                iter_column_diff_rows(res["A"], res["B"], res["ops"], o["col_delim"], res["norm"],
+                                      plans=res.get("align_plans")), 1):
             if n > MAX_TREE_ROWS:
                 truncated = True
                 break
@@ -4491,6 +4495,7 @@ def displayed_stats(res, cancel=None):
     if not o["col_delim"]:
         return res["stats"]
     n = {"Changed": 0, "Removed": 0, "Added": 0}
+    plans = res["align_plans"] = {}  # kept for the Differences table, which would align the blocks again
     for op in res["ops"]:
         if cancel is not None and cancel.is_set():
             raise Cancelled()
@@ -4500,7 +4505,9 @@ def displayed_stats(res, cancel=None):
         elif tag == "insert":
             n["Added"] += j2 - j1
         elif tag == "replace":
-            for row in iter_diff_rows(res["A"], res["B"], [op], o["col_delim"], res["norm"], cancel):
+            al, bl = res["A"].lines, res["B"].lines
+            plans[op[1:]] = _align_block(al[i1:i2], bl[j1:j2], o["col_delim"], res["norm"], cancel)
+            for row in iter_diff_rows(res["A"], res["B"], [op], o["col_delim"], res["norm"], cancel, plans):
                 n[row[0]] += 1
     return dict(res["stats"], changed=n["Changed"], removed=n["Removed"], added=n["Added"], total=sum(n.values()))
 

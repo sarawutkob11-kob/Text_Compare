@@ -1,9 +1,9 @@
-# Code Review — 2026-12-25 (X-Align, โหมดงานเล็ก, เทียบ diff กับ `main`)
+# Code Review — 2026-12-25 (X-Freeze, โหมดงานเล็ก, เทียบ diff กับ `main` 137c562)
 
 ## สรุป
-ผ่าน — 🔴 0, 🟠 0, 🟡 3 (รอบนี้ 1 ซึ่งมีอยู่ก่อน X-Align, ค้างจากรอบก่อน 2), 🟢 3 และ 🔵 ค้างจากรอบก่อน 1
+ผ่าน — 🔴 0, 🟠 0, 🟡 3 (รอบนี้ 1, ค้างจากรอบก่อน 2), 🟢 3 และ 🔵 ค้างจากรอบก่อน 1
 
-เงื่อนไขงานเล็ก: แก้ source ไฟล์เดียวและ `cancel=None` เป็นพารามิเตอร์เสริมท้ายของฟังก์ชันภายใน แต่งานแตะการยกเลิก worker ซึ่งใกล้หัวข้อ concurrency (แค่อ่าน Event เดิม ไม่เพิ่ม thread, lock หรือ state ร่วม) ให้หัวหน้าตัดสิน
+ยังเข้าเงื่อนไขงานเล็ก: แก้ source ไฟล์เดียว, `plans=None` ต่อท้ายพารามิเตอร์เดิม, ไม่เพิ่ม thread หรือ lock
 
 ## 🔴 Critical
 - ไม่พบ
@@ -12,12 +12,18 @@
 - ไม่พบ
 
 ## 🟡 Medium
-- X-Align [text_compare_tool_new.py:3081] (มีอยู่ก่อน นอกขอบเขต task) `_fill_diff_tree` จับคู่บล็อกเดิมซ้ำบน main thread หลัง worker เสร็จ — ไฟล์ที่มีบล็อก replace 400x400 บรรทัด 300 คอลัมน์ `_align_block` ใช้ ~1.9 วินาที หน้าต่างค้างช่วงนั้นและกด Cancel ไม่ได้ (`_set_busy(False)` ทำไปแล้ว) — การส่ง `cancel` เข้าไปไม่ช่วย เพราะ main thread รับการกดปุ่มไม่ได้ ต้องเก็บแถวที่จับคู่แล้วจาก worker มาใช้ หรือย้ายงานไป worker (เกี่ยวกับข้อ `_on_compare_done` ค้างใน `docs/tasks.md`)
+- X-Freeze [tests/test_freeze_plan_qa.py:15-28] fixture `before` อ่านโค้ดอ้างอิงจาก `git show HEAD:` — พอ commit งานนี้ HEAD คือโค้ดใหม่ จึงเสีย baseline ก่อน X-Freeze: test ที่ใช้ `before` (e2e, non-column, option change, `ALIGN_MAX_CELLS`) เทียบโค้ดกับตัวเองเมื่อ working tree สะอาด (วันนี้ยังใช้ได้ และ `tests/test_freeze_plan.py` ยังเทียบแถวกับสำเนาตรึงใน golden) — ตรึงเป็น commit `137c562` หรือเพิ่มสำเนาตรึงของ commit นั้น (สำเนา `golden/options_before` ใช้แทนไม่ได้ เพราะไม่มี `compare_with_row_stats`) และแก้ docstring บรรทัด 1-2 ที่บอกว่าใช้ `golden/options_before`
 
 ## 🟢 Low
-- X-Align [tests/test_charchg_qa.py:93, 145] docstring (และ comment "about 0.5 s (the alignment)" ท้าย assert ของ test แรก) ยังบอกว่า `_align_block` ยกเลิกไม่ได้ — คนอ่านเข้าใจผิดว่ายังมีข้อจำกัดนี้ ผล test ไม่กระทบ — แก้ข้อความ
-- X-Align [tests/test_align_cancel_qa.py:140-151] `test_item5_stale_result_dropped...` ชื่อและ comment บอกว่าเริ่ม worker ของ Statistics แล้วผลเก่าถูกทิ้ง แต่ test ไม่ได้เปิด tab Statistics และไม่ตรวจข้อความใน tab ตรวจแค่ Compare → Cancel → Compare ใหม่ — เรื่องผลเก่ามี test อื่นคุมอยู่ (`tests/test_stats_worker.py:183`, `tests/test_charchg_qa.py:143`) — แก้ชื่อ/comment หรือเพิ่มการเปิด tab
-- X-Align [docs/tasks.md:17-19] task เป็น `[x]` แต่บรรทัดย่อยยังเขียน "รอ qa-tester" และข้อความเดิมของปัญหาเดียวกันยังเป็น `[ ]` — session ถัดไปจะเห็นเป็นงานค้าง — ลบบรรทัด 19 และแก้บรรทัด 18
+- X-Freeze [text_compare_tool_new.py:4498, 4508] แผนถูกเก็บครบทุกบล็อกและอยู่กับ `res` จนผลถูกแทนที่หรือล้าง โหมดโฟลเดอร์ถือไว้ทุกไฟล์ใน `entries[*]["res"]` — วัดได้ ~1.8-2.0 MiB ต่อ 20,000 คู่บรรทัด (~100 ไบต์ต่อคู่) โตตามจำนวนบรรทัดที่ต่าง แต่ตารางใช้แค่ `MAX_TREE_ROWS` แถวแรก — ถ้าจะลด ให้หยุดเก็บแผนเมื่อนับแถวเกิน `MAX_TREE_ROWS`
+- X-Freeze [tests/test_freeze_plan_qa.py:126-137, 153-172] `test_stale_foreign_plan_misuse_is_detectable` ไม่มี assert จึงผ่านเสมอ และ `test_cancel_mid_..._leaves_no_partial_plans_in_result` ไม่ได้ตรวจแผนใน res ตรวจแค่ว่าเกิด `Cancelled` และหยุดเร็ว — ชื่อบอกเกินสิ่งที่ตรวจ — ลบหรือแก้ชื่อ
+- X-Freeze [docs/tasks.md:13, 24] บรรทัด 13 ยังเขียน "รอ qa-tester" และข้อ 🟡 บรรทัด 24 (ปัญหาเดียวกัน) ยังเป็น `[ ]` — session ถัดไปจะเห็นเป็นงานค้าง — ปรับสถานะ
+
+## รอบ X-Align (2026-12-25)
+- 🟡 X-Align [text_compare_tool_new.py:3081] `_fill_diff_tree` จับคู่บล็อกเดิมซ้ำบน main thread (~1.9 วินาที กด Cancel ไม่ได้) → ปิดแล้ว (X-Freeze)
+- 🟢 X-Align [tests/test_charchg_qa.py:93, 145] docstring/comment บอกว่า `_align_block` ยกเลิกไม่ได้ → ปิดแล้ว
+- 🟢 X-Align [tests/test_align_cancel_qa.py:140-151] ชื่อ test ไม่ตรงกับที่ตรวจ → ปิดแล้ว
+- 🟢 X-Align [docs/tasks.md] สถานะและข้อความซ้ำของ X-Align → ปิดแล้ว
 
 ## รอบก่อน
 
