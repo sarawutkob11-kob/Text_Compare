@@ -984,13 +984,14 @@ class TestDiffNavigation:
         assert seen == [0, 1, 0, 1, 0]
 
     def test_prev_from_initial_wraps_modulo(self, loaded):
-        # characterization: index starts at -1, so (-1 - 1) % 2 == 0 for two blocks
+        # updated for the follow-up fix: first press from the initial state
+        # (index -1) goes to the LAST group, then walks backwards with wrap.
         app = loaded
         seen = []
         for _ in range(4):
             app._goto_prev_diff()
             seen.append(app.current_diff_index)
-        assert seen == [0, 1, 0, 1]
+        assert seen == [1, 0, 1, 0]
 
     def test_tag_moves_with_index_on_both_panes(self, loaded):
         app = loaded
