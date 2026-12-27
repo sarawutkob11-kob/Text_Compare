@@ -19,6 +19,9 @@ ALLOWED_NEW_PATTERNS = [r"FONT_\w+", r"COLOR_\w+", r"PAD"]
 ALLOWED_NEW_NAMES = {"paths_complete", "compare_hint", "delim_label",
                      "summarize_options", "apply_app_style", "ui_scale", "rounded_png",
                      "STAT_SPECIAL_CHARS", "STATS_INLINE_PAIRS", "stat_pair_count", "char_statistics_text"}
+# X-Y4: module-level functions defined AFTER the GUI classes, guarded too. If one is changed on purpose, replace the
+# hash of ONLY that name in tests/golden/module_hashes.json (never sweep the file with UPDATE_HASHES=1).
+GUARDED_AFTER_CLASS = ("char_changes", "displayed_stats", "compare_with_row_stats", "write_then_replace")
 ALLOWED_NEW_IMPORTS = {"import tkinter.font as tkfont", "from tkinter import font",
                        "import base64", "import zlib"}
 
@@ -48,9 +51,12 @@ def current_hashes():
     text = SRC.read_text(encoding="utf-8")
     tree = ast.parse(text)
     res = {}
+    past_app = False
     for node in tree.body:
         if isinstance(node, ast.ClassDef) and node.name == "TextComparisonApp":
-            break
+            past_app = True
+        if past_app and not (isinstance(node, ast.FunctionDef) and node.name in GUARDED_AFTER_CLASS):
+            continue
         seg = ast.get_source_segment(text, node)
         if seg is None:
             continue
@@ -82,6 +88,15 @@ def test_baseline_not_empty():
     for must in ("compare_files", "compute_opcodes", "read_text_lines", "export_diff_to_excel",
                  "MAX_TREE_ROWS", "AUTO_ENCODINGS", "_DATE_RE", "_TYPE_STYLE", "prepare_side"):
         assert must in base
+
+
+def test_after_class_functions_are_guarded():
+    base = json.loads(HASHES.read_text(encoding="utf-8"))
+    cur = current_hashes()
+    for n in GUARDED_AFTER_CLASS:
+        assert n in cur, f"{n} not found at module level"
+        assert n in base, f"{n} has no baseline hash"
+        assert cur[n] == base[n], f"{n} changed; replace only this name's hash if intended"
 
 
 def test_existing_names_unchanged():

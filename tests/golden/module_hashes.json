@@ -45,12 +45,15 @@
  "_xs": "8addc6442748a7807f0b24b81be4294398246fe2f1f28dc2b62f833910cf87e0",
  "build_filter_predicate": "685ed2f9eba9ec983b661baae0d19e30c4167dd53a332f31eadd96b72d6d9cc7",
  "build_sort_key": "858bb8a5f1322cca08d5307ae8e39c015f340a881bb575f7a3fc653a11196b1b",
+ "char_changes": "395c6fc09f864fc79cefcb69944bf9d872c4b899829c870203421856edd8f9a2",
  "char_segments": "4d9a86d30b0ef56e5ececd54891ebab8960a9426d862763ef2d942c6587e4b46",
  "compare_files": "19ecf5a6f81ecc1ba6657ea2f4c0a42e82b14e77a308722aea1e56a043d23463",
+ "compare_with_row_stats": "246293030706f69078cf40313de6fce1b8b82e6b8fcef154851ccf95a3669ed8",
  "compute_opcodes": "84d3411d7e4e866f79074369f31c7ecd367e62d25daae18a2c9fcd23a586201e",
  "count_changes": "381a6e4ebe715e50ce15d0afbb289bc3ec41254fd68ac8e36471e275db8e3af6",
  "detect_delim": "21722e560da66199e3587800b35d91a328d88b4a7db6ee66d3c864feb35419be",
  "diff_columns": "b7baaa98cd3f0fb9be6bc2714fbc69942f0369de9da46cabd213b40777c5fcc8",
+ "displayed_stats": "0f327e8a19ab2b6a0a4d85127a2782fd8df62932f0eea6f4382fa8a5f5be14d7",
  "export_diff_to_excel": "6ffbc83bb16fe80b4964e5de88fd4b09a2b0597c6b3378697a7d2ce278658ac6",
  "group_opcodes": "6c72b1a75918b613e7588ba869ed7455cd9ddf224bfda8997d13fb5779ac128b",
  "header_notice": "300befef8a1f1c53e57c3e59eb23937f17f1b81a485209e4cbe1a79b5834531a",
@@ -79,5 +82,6 @@
  "read_text_lines": "41df98ea06ad801e611f88e4f7823102100a047513c833b7f51b8cc9275b7f05",
  "resolve_delim": "23ea79458cdaf5859505add8f32cac822804472f12835a5428dac692d89a3b90",
  "split_lines": "3ce4632a2a70dab9552e528acf0e794cbc25b0761a3269861e8131a9d21a87fe",
- "write_html_report": "e98e7367d4bda34a8c552cb48a741f0a850f5b18fe457b81a0fd6ce7b7fa3afc"
+ "write_html_report": "e98e7367d4bda34a8c552cb48a741f0a850f5b18fe457b81a0fd6ce7b7fa3afc",
+ "write_then_replace": "33b8ff3fdd6e42913e137ce38229c761a22820f778e7113b4a0edc5ba1967e3e"
 }

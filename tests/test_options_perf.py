@@ -156,15 +156,29 @@ def _geom(app):
     return out
 
 
+def _settled_geom(app, quiet=6, slice_s=0.05, limit=30.0):
+    """Pump until the geometry has been identical for `quiet` consecutive slices (debounce / idle callbacks
+    done), however slow the machine is. Not tied to a fixed wall-clock: only the generous `limit` bounds it, and
+    a layout that keeps changing (never settles) raises instead of passing."""
+    end = time.time() + limit
+    last, same = None, 0
+    while time.time() < end:
+        pump(app, slice_s)
+        g = _geom(app)
+        same = same + 1 if g == last else 0
+        last = g
+        if same >= quiet:
+            return g
+    raise AssertionError(f"layout never settled within {limit}s (still changing): {last}")
+
+
 def _refresh_cycle(app, n=4):
     """The old Options toggle re-ran these two; with the panel always shown they must be no-ops for layout."""
-    pump(app, 0.3)
-    first = _geom(app)
+    first = _settled_geom(app)
     for _ in range(n):
         app._refresh_results_view()
         app._apply_card_fill()
-        pump(app, 0.3)
-        assert _geom(app) == first
+        assert _settled_geom(app) == first
     return first
 
 

@@ -384,7 +384,8 @@ def test_e_worker_exception_shows_failure_text(shown_app, tmp_path, async_stats,
     select_stats(app)
     pump_until(app, lambda: not app._stats_running)
     assert stats_shown(app) == "Statistics failed: bad <thing>"
-    assert app._stats_for is res
+    assert not app._stats_running
+    assert app._stats_for is not res   # X-Y1: a failure is shown but not cached (was: `is res`)
     assert "ValueError" in capsys.readouterr().err   # traceback logged
 
 
