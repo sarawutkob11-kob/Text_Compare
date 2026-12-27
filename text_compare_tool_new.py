@@ -3274,11 +3274,13 @@ class TextComparisonApp:
     def _set_sbs_text(self, L, R):
         self.diff_blocks = []
         self.current_diff_index = -1
-        self._sbs_writable(True)
-        for widget, segs in ((self.left_text, L), (self.right_text, R)):
-            widget.delete("1.0", tk.END)
-            self._bulk_insert(widget, segs)
-        self._sbs_writable(False)
+        try:
+            self._sbs_writable(True)
+            for widget, segs in ((self.left_text, L), (self.right_text, R)):
+                widget.delete("1.0", tk.END)
+                self._bulk_insert(widget, segs)
+        finally:
+            self._sbs_writable(False)
 
     def _sbs_writable(self, on, bindings=True):
         """Allow or stop inserting. While a result is inserted slice by slice the panes stay writable, as
@@ -3306,14 +3308,28 @@ class TextComparisonApp:
             self.root.after_cancel(self._sbs_job)
             self._sbs_job = None
 
+    def _report_fill_error(self, error, show_failed):
+        """Report as Tk does (not by raising: _on_tab_changed swallows TclError), then show the failure.
+        The message goes through the same widget, so it can fail too."""
+        report = self.root.nametowidget(".").report_callback_exception
+        report(type(error), error, error.__traceback__)
+        try:
+            show_failed()
+        except Exception as e:
+            report(type(e), e, e.__traceback__)
+
     def _fill_side_by_side_tab(self):
         # long lines or large results: same scheme as _fill_character_tab, "sbs" queue message
         res = self.result
         if res is None or self._sbs_for is res or self._sbs_running:
             return
         gen, cancel, shownum = self._sbs_gen, self._sbs_cancel, self._sbs_show_nums
+        try:
+            self._set_sbs_text([("Calculating...", "")], [])
+        except Exception as e:  # not started and not cached, so opening the tab again retries
+            self._report_fill_error(e, lambda: self._set_sbs_text([(f"Side by side failed: {e}", "")], []))
+            return
         self._sbs_running = True
-        self._set_sbs_text([("Calculating...", "")], [])
 
         def worker():
             limited, ok = [], True
@@ -3373,9 +3389,11 @@ class TextComparisonApp:
     def _set_character_text(self, segs):
         w = self.char_diff_text
         w.config(state=tk.NORMAL)
-        w.delete("1.0", tk.END)
-        self._bulk_insert(w, segs)
-        w.config(state=tk.DISABLED)
+        try:
+            w.delete("1.0", tk.END)
+            self._bulk_insert(w, segs)
+        finally:
+            w.config(state=tk.DISABLED)
 
     def _reset_character_tab(self, res=None):
         """Drop what the tab shows (and any running calculation); fill it right away when res is small."""
@@ -3411,8 +3429,12 @@ class TextComparisonApp:
         if res is None or self._charchg_for is res or self._charchg_running:
             return
         gen, cancel = self._charchg_gen, self._charchg_cancel
+        try:
+            self._set_character_text([("Calculating...", "")])
+        except Exception as e:  # as in _fill_side_by_side_tab
+            self._report_fill_error(e, lambda: self._set_character_text([(f"Character changes failed: {e}", "")]))
+            return
         self._charchg_running = True
-        self._set_character_text([("Calculating...", "")])
 
         def worker():
             ok = True
@@ -3552,8 +3574,12 @@ class TextComparisonApp:
             self._stats_for = res  # only after success: a failure is retried when the tab is opened again
             return
         gen, cancel = self._stats_gen, self._stats_cancel
+        try:
+            self._set_stats_text("Calculating...")
+        except Exception as e:  # as in _fill_side_by_side_tab
+            self._report_fill_error(e, lambda: self._set_stats_text(f"Statistics failed: {e}"))
+            return
         self._stats_running = True
-        self._set_stats_text("Calculating...")
 
         def worker():
             ok = True
@@ -3577,10 +3603,12 @@ class TextComparisonApp:
 
     def _set_stats_text(self, text):
         self.stats_text.config(state=tk.NORMAL)
-        self.stats_text.delete("1.0", tk.END)
-        if text:
-            self.stats_text.insert("1.0", text)
-        self.stats_text.config(state=tk.DISABLED)
+        try:
+            self.stats_text.delete("1.0", tk.END)
+            if text:
+                self.stats_text.insert("1.0", text)
+        finally:
+            self.stats_text.config(state=tk.DISABLED)
 
     def _reset_statistics_tab(self):
         self._stop_stats_worker()

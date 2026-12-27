@@ -11,7 +11,14 @@ T1–T20 (UI/UX แบบ B) เสร็จทั้งหมด (T13: build ex
 
 ## ข้อที่ยังเปิดอยู่
 - [ ] (ผู้ใช้สั่งบันทึกเป็นข้อเปิด 2026-12-25) 🟢 จาก code-reviewer รอบ X-Y1: (1) ผลเล็กที่คำนวณบน main thread (`_fill_statistics_tab` inline) ไม่มี try/except ถ้า error tab ว่างเงียบ (2) ข้อความ "Statistics failed" ไม่บอกวิธีลองใหม่ (คลิกหัว tab ที่เปิดอยู่ไม่ลองใหม่ ต้องสลับ tab ไปกลับ) (3) `tests/test_stats_worker_risks.py:387-388` assert `_stats_running` ซ้ำ และ `is not res` ควรเป็น `is None`
-- [ ] **X-Y10 (ข้อเปิด ผู้ใช้สั่งบันทึกไว้ ยังไม่แก้ 2026-12-25)** 🟡 error ตอนใส่ "Calculating..." ทำให้ Side by side, Character changes และ Statistics ว่าง ธง running ค้าง ไม่ลองใหม่ (qa-tester ยืนยันด้วย error จำลอง มีมาตั้งแต่โค้ดเดิม); Statistics ไม่มีข้อความ failed และช่องค้าง `normal`; exe `--noconsole` ไม่มี stderr ให้เห็น; 🟢 ถ้าใส่ข้อความ failed ไม่ได้ด้วย ช่องว่างและพิมพ์ได้
+- [x] **S-Y10** (ผู้ใช้สั่งแก้ 2026-12-27, รายละเอียดบั๊กอยู่ในข้อ X-Y10 ถัดไป) เกณฑ์ผ่าน เมื่อการใส่ "Calculating..." โยน error ใน `_fill_side_by_side_tab`, `_fill_character_tab` หรือ `_fill_statistics_tab`:
+  (1) ธง running เป็น False และไม่มี worker ค้าง
+  (2) tab แสดง "Side by side failed: …" / "Character changes failed: …" / "Statistics failed: …" และช่องกลับเป็นอ่านอย่างเดียว
+  (3) error ถูกรายงานผ่าน `report_callback_exception` ไม่เงียบ
+  (4) เปิด tab ซ้ำแล้วคำนวณใหม่ได้สำเร็จ (ไม่ cache ความล้มเหลว)
+  (5) ถ้าใส่ข้อความ failed ไม่ได้ด้วย ธง running ยังเป็น False และช่องไม่ค้างให้พิมพ์ได้
+  (6) ทางปกติไม่เปลี่ยนพฤติกรรม
+- [x] **X-Y10** (แก้แล้วใน S-Y10 2026-12-27; ข้อความเดิมของบั๊ก) 🟡 error ตอนใส่ "Calculating..." ทำให้ Side by side, Character changes และ Statistics ว่าง ธง running ค้าง ไม่ลองใหม่ (qa-tester ยืนยันด้วย error จำลอง มีมาตั้งแต่โค้ดเดิม); Statistics ไม่มีข้อความ failed และช่องค้าง `normal`; exe `--noconsole` ไม่มี stderr ให้เห็น; 🟢 ถ้าใส่ข้อความ failed ไม่ได้ด้วย ช่องว่างและพิมพ์ได้
 - [ ] (ผู้ใช้สั่งแล้ว 2026-12-25 ให้ไม่แตะ) checkbox "Multiple filters" (`enable_multiple_filters`) ไม่มีโค้ดอ่านค่า และ `stat_pair_count` ตัวแอปไม่ใช้แล้วเหลือแต่ test เป็นการตัดสินใจเรื่องฟีเจอร์ ยังไม่ตัดสิน
 - [ ] หน้าตั้งค่าที่จอ scale 125-150% ขนาดหน้าต่าง 1000x700: แผงถูกตัดตั้งแต่ไม่มี filter (จำลองด้วย `tk scaling`: -163px / -316px) ยังไม่ได้ตรวจบนจอ scale จริง การจัดระยะใหม่ของ X-Y2 แก้ไม่ได้
 - [ ] robot ชุด 06 (visual) ยังไม่ได้รันเพราะไม่มีไฟล์ mockup PNG 5 ไฟล์ (`B-Start`, `B-StartOptions`, `B-Results`, `Folder`, `Filters`) ตั้ง `TEXTCOMPARE_MOCKUP_DIR` ชี้โฟลเดอร์ที่มีไฟล์ แล้วรัน (เกณฑ์เทียบ `B-StartOptions` 0.08 อาจต้องปรับหลังเอา toggle ออก) และยังไม่มี assertion ว่าแผง Options ซ่อนหลังกด "Change files & options"; ถ้ารัน robot ต้องเคลียร์ `PYTHONIOENCODING=utf-8:surrogateescape` ใน shell ก่อน
