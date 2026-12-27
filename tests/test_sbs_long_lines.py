@@ -94,6 +94,9 @@ def right(app):
 
 
 def pump(app, seconds=0.3):
+    release = getattr(app, "release_slices", None)  # mid_insert: a slice that was not cancelled runs now
+    if release:
+        release()
     end = time.time() + seconds
     while time.time() < end:
         app.root.update()
@@ -503,18 +506,52 @@ def test_clear_results_while_calculating(shown_app, two, gate):
     assert not app._sbs_running and app._sbs_for is None and len(gate.calls) == 1
 
 
+class HeldSlices:
+    """The timer of the next slice (after 5 ms) never expires by itself, however slow the machine is: the test
+    decides when it may run. It is a real Tk timer, so the app cancels it as usual."""
+
+    def __init__(self, root, monkeypatch):
+        self.root, self.real_after = root, root.after
+        self.jobs = {}
+        monkeypatch.setattr(root, "after", self.after)
+
+    def after(self, ms, func=None, *args):
+        if ms != 5:
+            return self.real_after(ms, func, *args)
+        job = self.real_after(2 ** 31 - 1, func, *args)
+        self.jobs[job] = func, args
+        return job
+
+    def pending(self):
+        """The held timers that the app has not cancelled."""
+        waiting = self.root.tk.splitlist(self.root.tk.call("after", "info"))
+        return [job for job in self.jobs if job in waiting]
+
+    def release(self):
+        """Held timers that were not cancelled expire now; cancelled ones never run. A slice that one of them
+        schedules is held again, so a chain that should have stopped is still there to be seen."""
+        for job in self.pending():
+            func, args = self.jobs.pop(job)
+            self.root.after_cancel(job)
+            self.real_after(0, func, *args)
+
+
 @pytest.fixture
 def mid_insert(shown_app, two, force_worker, monkeypatch):
-    """App stopped between two slices of a finished calculation."""
+    """App stopped between two slices of a finished calculation, until app.release_slices() (pump calls it)."""
     app, (res, _) = shown_app, two
     monkeypatch.setattr(m, "CHAR_TAB_SLICE_SECONDS", 1e-9)
-    real_after = app.root.after
-    monkeypatch.setattr(app.root, "after", lambda ms, f=None, *a: real_after(ms if ms != 5 else 600, f, *a))
+    held = HeldSlices(app.root, monkeypatch)
+    monkeypatch.setattr(app, "release_slices", held.release, raising=False)
+    monkeypatch.setattr(app, "held_slices", held.pending, raising=False)
     app._on_compare_done(res)
     select(app, app.sbs_frame)
     pump_until(app, lambda: app._sbs_job)
     assert app._sbs_running and left(app) not in ("", CALC) and app.diff_blocks == []
-    return app
+    assert held.pending() == [app._sbs_job]
+    yield app
+    for job in held.pending():
+        app.root.after_cancel(job)
 
 
 def test_panes_cannot_be_edited_between_slices(mid_insert):
@@ -527,13 +564,16 @@ def test_panes_cannot_be_edited_between_slices(mid_insert):
     app.left_text.event_generate("<BackSpace>")
     app.root.update()
     assert left(app) == before
+    assert app._sbs_running and app.held_slices() == [app._sbs_job]  # all of that was between two slices
 
 
 def test_clear_results_between_slices(mid_insert):
     app = mid_insert
     app._clear_results()
+    assert app.held_slices() == []  # the next slice was cancelled
     pump(app, 0.9)
     assert left(app) == right(app) == "" and app._sbs_job is None and not app._sbs_running
+    assert app._sbs_for is None and app.diff_blocks == []
     assert_read_only(app)
 
 
@@ -541,6 +581,7 @@ def test_new_compare_between_slices(mid_insert, two, monkeypatch):
     app = mid_insert
     monkeypatch.setattr(m, "sbs_run_inline", lambda res: True)
     app._on_compare_done(two[1])
+    assert app.held_slices() == []  # the next slice of the old result was cancelled
     final = view(app)
     pump(app, 0.9)
     assert view(app) == final and "Q!" in right(app)
@@ -552,6 +593,7 @@ def test_close_between_slices(mid_insert):
     app.root.report_callback_exception = lambda *a: errs.append(a)
     app._on_closing()
     assert app._sbs_job is None and errs == []
+    assert app.held_slices() == []  # the timer of the next slice was cancelled, not only forgotten
 
 
 def test_close_while_calculating(tk_root, dialogs, two, gate, monkeypatch):
@@ -599,7 +641,9 @@ def test_worker_exception_shows_in_the_tab_and_next_result_recovers(shown_app, t
         mp.setattr(m, "split_long_pieces", lambda segs: 1 / 0)
         app._on_compare_done(first)
         select(app, app.sbs_frame)
-        wait_done(app, first)
+        # a failure is not cached (X-Y6): wait for the message, not for _sbs_for
+        pump_until(app, lambda: left(app).startswith("Side by side failed") and not app._sbs_running)
+    assert app._sbs_for is None
     assert left(app) == "Side by side failed: division by zero" and right(app) == ""
     assert "ZeroDivisionError" in capsys.readouterr().err
     assert dialogs["showerror"] == []

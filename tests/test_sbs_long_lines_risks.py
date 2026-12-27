@@ -143,7 +143,9 @@ def test_worker_exception_clears_note_and_blocks(shown_app, tmp_path, force_work
                         staticmethod(lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))))
     app._on_compare_done(res)
     select(app, app.sbs_frame)
-    wait_done(app, res)
+    # a failure is not cached (X-Y6): wait for the message, not for _sbs_for
+    pump_until(app, lambda: left(app).startswith("Side by side failed") and not app._sbs_running)
+    assert app._sbs_for is None
     assert left(app) == "Side by side failed: boom"
     assert app.diff_blocks == [] and app.sbs_note_var.get() == ""
     app._goto_next_diff()

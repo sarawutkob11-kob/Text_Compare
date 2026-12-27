@@ -437,8 +437,9 @@ def test_worker_exception_shows_in_the_tab_and_next_result_recovers(shown_app, t
     monkeypatch.setattr(m, "char_change_segments", boom)
     app._on_compare_done(first)
     select(app, app.char_frame)
-    wait_done(app, first)
-    assert shown(app) == "Character changes failed: bad <thing>"
+    # X-Y5: a failure is shown but not cached (_charchg_for stays unset so reopening retries)
+    pump_until(app, lambda: shown(app) == "Character changes failed: bad <thing>" and not app._charchg_running)
+    assert app._charchg_for is None
     assert "ValueError" in capsys.readouterr().err
     assert dialogs["showerror"] == []
     monkeypatch.setattr(m, "char_change_segments", real)

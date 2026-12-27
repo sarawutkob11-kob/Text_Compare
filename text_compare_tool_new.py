@@ -1795,7 +1795,8 @@ class TextComparisonApp:
     def _show_options_panel(self, show):
         shown = self.options_panel.winfo_manager() == "pack"
         if show and not shown:
-            self.options_panel.pack(fill=tk.X, pady=(self._px(16), 0), before=self.options_bar)
+            # appended last, as at launch: below the Compare bar and its hint
+            self.options_panel.pack(fill=tk.X, pady=(self._px(16), 0))
         elif not show and shown:
             self.options_panel.pack_forget()
 
@@ -2243,6 +2244,7 @@ class TextComparisonApp:
             self._out_group.grid(row=1, column=0, sticky=tk.W, pady=(px(8), 0), padx=0)
         else:
             self._out_group.grid(row=0, column=1, sticky=tk.W, pady=0, padx=(px(28 - 8), 0))
+        self._schedule_card_fill_fit()
 
     @staticmethod
     def _rule_text(c):
@@ -2257,10 +2259,10 @@ class TextComparisonApp:
         return str(kind)
 
     def _refresh_filter_rules(self):
-        # rule list in Mono 9 (B-StartOptions); the count label is shown only when there are no rules
-        lines = [self._rule_text(c) for c in self.filter_configs[:5]]
-        if len(self.filter_configs) > 5:
-            lines.append(f"\u2026 {len(self.filter_configs) - 5} more")
+        # rule list in Mono 9 (B-StartOptions), 5 lines at most; the count label is shown only when there are no rules
+        lines = [self._rule_text(c) for c in self.filter_configs]
+        if len(lines) > 5:
+            lines[4:] = [f"\u2026 {len(lines) - 4} more"]
         self.filter_rules_var.set("\n".join(lines))
         for w in self._filter_rules_label.winfo_children():
             w.destroy()
@@ -2273,6 +2275,9 @@ class TextComparisonApp:
                          else (self._filter_count_label, self._filter_rules_label))
         hidden.pack_forget()
         shown.pack(anchor=tk.W, pady=(self._px(5), 0), after=self._filter_rules_anchor)
+        if len(lines) != getattr(self, "_filter_rule_rows", None):
+            self._filter_rule_rows = len(lines)
+            self._schedule_card_fill_fit()
 
     def _options_state(self):
         try:
@@ -2323,7 +2328,11 @@ class TextComparisonApp:
                    "ascii", "utf-16", "utf-32", "cp437", "cp850", "iso-8859-15"]
         mode = self.encoding_mode.get()
         if mode == "auto":
-            return  # B-StartOptions shows only the radio row for auto-detect
+            # B-StartOptions shows only the radio row for auto-detect. An emptied frame keeps
+            # its last size, so request a new (tiny) one explicitly
+            self.encoding_widgets_frame.configure(width=2, height=2)
+            self.encoding_widgets_frame.configure(width=1, height=1)
+            return
         pairs = ([("Encoding for both files:", self.both_files_encoding)] if mode == "same" else
                  [("Original file encoding:", self.old_file_encoding),
                   ("New file encoding:", self.new_file_encoding)])
@@ -2753,10 +2762,13 @@ class TextComparisonApp:
         self.compare_btn.state(["!disabled"] if ok else ["disabled"])
         hint = compare_hint(*args)
         self.compare_hint_var.set(hint)
+        hint_toggled = bool(hint) != (self.compare_hint_label.winfo_manager() == "pack")
         if hint:
             self.compare_hint_label.pack(fill=tk.X, pady=(self._px(8), 0), after=self.options_bar)
         else:
             self.compare_hint_label.pack_forget()
+        if hint_toggled:
+            self._schedule_card_fill_fit()
         self._refresh_path_placeholder()
 
     def _update_action_states(self):
@@ -2792,39 +2804,52 @@ class TextComparisonApp:
         self._status("Cancelling...")
 
     def _poll_queue(self):
-        try:
-            while True:
+        while True:
+            try:
                 msg = self._q.get_nowait()
-                kind = msg[0]
-                if kind == "progress":
-                    self._status(msg[1], msg[2])
-                elif kind == "stats":
-                    self._on_stats_ready(*msg[1:])
-                elif kind == "charchg":
-                    self._on_charchg_ready(*msg[1:])
-                elif kind == "sbs":
-                    self._on_sbs_ready(*msg[1:])
-                elif kind == "done":
-                    self._set_busy(False)
-                    try:
-                        msg[1](msg[2])
-                    except Exception as e:
-                        traceback.print_exc()
-                        messagebox.showerror("Error", f"Error while showing results: {e}")
-                        self._status("Error occurred", 0)
-                elif kind == "cancelled":
-                    self._set_busy(False)
-                    self._status(f"{msg[1]} cancelled", 0)
-                elif kind == "error":
-                    self._set_busy(False)
-                    print(msg[3])
-                    self._status("Error occurred", 0)
-                    messagebox.showerror("Error", f"{msg[1]} failed:\n{msg[2]}")
-        except queue.Empty:
-            pass
-        except tk.TclError:
-            return
+            except queue.Empty:
+                break
+            try:
+                self._handle_message(msg)
+            except Exception as e:
+                if not self._window_exists():
+                    return  # closed while the message was handled
+                # report it as Tk does and go on: later messages must still arrive
+                self.root.nametowidget(".").report_callback_exception(type(e), e, e.__traceback__)
         self._after_id = self.root.after(100, self._poll_queue)
+
+    def _window_exists(self):
+        try:
+            return bool(self.root.winfo_exists())
+        except tk.TclError:  # the whole application is gone
+            return False
+
+    def _handle_message(self, msg):
+        kind = msg[0]
+        if kind == "progress":
+            self._status(msg[1], msg[2])
+        elif kind == "stats":
+            self._on_stats_ready(*msg[1:])
+        elif kind == "charchg":
+            self._on_charchg_ready(*msg[1:])
+        elif kind == "sbs":
+            self._on_sbs_ready(*msg[1:])
+        elif kind == "done":
+            self._set_busy(False)
+            try:
+                msg[1](msg[2])
+            except Exception as e:
+                traceback.print_exc()
+                messagebox.showerror("Error", f"Error while showing results: {e}")
+                self._status("Error occurred", 0)
+        elif kind == "cancelled":
+            self._set_busy(False)
+            self._status(f"{msg[1]} cancelled", 0)
+        elif kind == "error":
+            self._set_busy(False)
+            print(msg[3])
+            self._status("Error occurred", 0)
+            messagebox.showerror("Error", f"{msg[1]} failed:\n{msg[2]}")
 
     def _snapshot_options(self):
         return {
@@ -3231,8 +3256,15 @@ class TextComparisonApp:
         self._sbs_show_nums = self.show_line_numbers.get()
         self._set_sbs_note([])
         if res is not None and sbs_run_inline(res):
-            L, R, blocks = self.build_side_by_side(res, self._sbs_show_nums)
-            self._set_sbs_text(L, R)
+            try:
+                L, R, blocks = self.build_side_by_side(res, self._sbs_show_nums)
+                self._set_sbs_text(L, R)
+            except Exception as e:
+                # shown but not cached, so opening the tab retries; report it as Tk does and go on: the
+                # caller must still show the rest of the result
+                self._set_sbs_text([(f"Side by side failed: {e}", "")], [])
+                self.root.nametowidget(".").report_callback_exception(type(e), e, e.__traceback__)
+                return
             self.diff_blocks = blocks
             self._sbs_for = res
         else:
@@ -3284,7 +3316,7 @@ class TextComparisonApp:
         self._set_sbs_text([("Calculating...", "")], [])
 
         def worker():
-            limited = []
+            limited, ok = [], True
             try:
                 L, R, blocks = self.build_side_by_side(res, shownum, cancel, limited)
                 L, R = split_long_pieces(L), split_long_pieces(R)
@@ -3292,35 +3324,46 @@ class TextComparisonApp:
                 return
             except Exception as e:
                 traceback.print_exc()
-                L, R, blocks, limited = [(f"Side by side failed: {e}", "")], [], [], []
-            self._q.put(("sbs", gen, res, L, R, blocks, limited))
+                L, R, blocks, limited, ok = [(f"Side by side failed: {e}", "")], [], [], [], False
+            self._q.put(("sbs", gen, res, L, R, blocks, limited, ok))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_sbs_ready(self, gen, res, L, R, blocks, limited):
+    def _on_sbs_ready(self, gen, res, L, R, blocks, limited, ok=True):
         if gen != self._sbs_gen:
             return  # a newer result (or a clear) replaced the one this worker analysed
+        self._sbs_running = False  # first: an error below must not keep the tab from being filled again
         self._set_sbs_note(limited)
-        self._set_sbs_text([], [])
-        self._sbs_writable(True, bindings=False)
+        if not ok:  # a failure is shown but not cached, so opening the tab again retries
+            self._set_sbs_text(L, R)
+            return
         self._insert_sbs_slice(res, L, R, blocks, 0)
 
     def _insert_sbs_slice(self, res, L, R, blocks, pos):
         """Insert L[pos:] and R[pos:] a slice at a time: Tk is slow with many coloured pieces."""
         self._sbs_job = None
-        end = time.perf_counter() + CHAR_TAB_SLICE_SECONDS
-        while True:  # at least one step, however late this runs
-            self._bulk_insert(self.left_text, L[pos:pos + 100])
-            self._bulk_insert(self.right_text, R[pos:pos + 100])
-            pos += 100
-            if pos >= max(len(L), len(R)) or time.perf_counter() >= end:
-                break
-        if pos < max(len(L), len(R)):
-            self._sbs_job = self.root.after(5, self._insert_sbs_slice, res, L, R, blocks, pos)
-            return
-        self._sbs_writable(False)
+        self._sbs_running = False  # set again below while more slices are waiting
+        try:
+            if pos == 0:
+                self._set_sbs_text([], [])
+                self._sbs_writable(True, bindings=False)
+            end = time.perf_counter() + CHAR_TAB_SLICE_SECONDS
+            while True:  # at least one step, however late this runs
+                self._bulk_insert(self.left_text, L[pos:pos + 100])
+                self._bulk_insert(self.right_text, R[pos:pos + 100])
+                pos += 100
+                if pos >= max(len(L), len(R)) or time.perf_counter() >= end:
+                    break
+            if pos < max(len(L), len(R)):
+                self._sbs_job = self.root.after(5, self._insert_sbs_slice, res, L, R, blocks, pos)
+                self._sbs_running = True
+                return
+            self._sbs_writable(False)
+        except Exception as e:  # a partly filled tab would look like a complete result
+            self._set_sbs_note([])
+            self._set_sbs_text([(f"Side by side failed: {e}", "")], [])
+            raise
         self.diff_blocks = blocks  # only now: Next Difference needs all the rows
-        self._sbs_running = False
         self._sbs_for = res
 
     def _update_character_diff_tab(self, res):
@@ -3339,7 +3382,13 @@ class TextComparisonApp:
         self._stop_charchg_worker()
         self._charchg_for = None
         if res is not None and char_tab_run_inline(res):
-            self._update_character_diff_tab(res)
+            try:
+                self._update_character_diff_tab(res)
+            except Exception as e:
+                # as in _display_side_by_side: shown but not cached, reported, and the caller goes on
+                self._set_character_text([(f"Character changes failed: {e}", "")])
+                self.root.nametowidget(".").report_callback_exception(type(e), e, e.__traceback__)
+                return
             self._charchg_for = res
         else:
             # a selected tab is refilled by the idle _on_tab_changed that _reset_statistics_tab schedules
@@ -3366,39 +3415,50 @@ class TextComparisonApp:
         self._set_character_text([("Calculating...", "")])
 
         def worker():
+            ok = True
             try:
                 segs = char_change_segments(res, cancel)
             except Exception as e:
                 traceback.print_exc()
-                segs = [(f"Character changes failed: {e}", "")]
+                segs, ok = [(f"Character changes failed: {e}", "")], False
             if segs is not None:
-                self._q.put(("charchg", gen, res, segs))
+                self._q.put(("charchg", gen, res, segs, ok))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_charchg_ready(self, gen, res, segs):
+    def _on_charchg_ready(self, gen, res, segs, ok=True):
         if gen != self._charchg_gen:
             return  # a newer result (or a clear) replaced the one this worker analysed
-        self._set_character_text([])
+        self._charchg_running = False  # first: an error below must not keep the tab from being filled again
+        if not ok:  # a failure is shown but not cached, so opening the tab again retries
+            self._set_character_text(segs)
+            return
         self._insert_character_slice(res, segs, 0)
 
     def _insert_character_slice(self, res, segs, pos):
         """Insert segs[pos:] a slice at a time: very different long lines give over 100,000 coloured pieces."""
         self._charchg_job = None
+        self._charchg_running = False  # set again below while more slices are waiting
         w = self.char_diff_text
-        end = time.perf_counter() + CHAR_TAB_SLICE_SECONDS
-        w.config(state=tk.NORMAL)
-        while True:  # at least one step, however late this runs
-            self._bulk_insert(w, segs[pos:pos + 400])
-            pos += 400
-            if pos >= len(segs) or time.perf_counter() >= end:
-                break
-        w.config(state=tk.DISABLED)
-        if pos < len(segs):
-            self._charchg_job = self.root.after(5, self._insert_character_slice, res, segs, pos)
-        else:
-            self._charchg_running = False
-            self._charchg_for = res
+        try:
+            if pos == 0:
+                self._set_character_text([])
+            end = time.perf_counter() + CHAR_TAB_SLICE_SECONDS
+            w.config(state=tk.NORMAL)
+            while True:  # at least one step, however late this runs
+                self._bulk_insert(w, segs[pos:pos + 400])
+                pos += 400
+                if pos >= len(segs) or time.perf_counter() >= end:
+                    break
+            w.config(state=tk.DISABLED)
+            if pos < len(segs):
+                self._charchg_job = self.root.after(5, self._insert_character_slice, res, segs, pos)
+                self._charchg_running = True
+                return
+        except Exception as e:  # a partly filled tab would look like a complete result
+            self._set_character_text([(f"Character changes failed: {e}", "")])
+            raise
+        self._charchg_for = res
 
     def _goto_next_diff(self):
         if not self.diff_blocks:
@@ -3488,30 +3548,32 @@ class TextComparisonApp:
             return
         res = self.result
         if res is None or stats_run_inline(res):
-            self._stats_for = res
             self._set_stats_text(char_statistics_text(res) or "")
+            self._stats_for = res  # only after success: a failure is retried when the tab is opened again
             return
         gen, cancel = self._stats_gen, self._stats_cancel
         self._stats_running = True
         self._set_stats_text("Calculating...")
 
         def worker():
+            ok = True
             try:
                 text = char_statistics_text(res, cancel)
             except Exception as e:
                 traceback.print_exc()
-                text = f"Statistics failed: {e}"
+                text, ok = f"Statistics failed: {e}", False
             if text is not None:
-                self._q.put(("stats", gen, res, text))
+                self._q.put(("stats", gen, res, text, ok))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_stats_ready(self, gen, res, text):
+    def _on_stats_ready(self, gen, res, text, ok=True):
         if gen != self._stats_gen:
             return  # a newer result (or a clear) replaced the one this worker analysed
         self._stats_running = False
-        self._stats_for = res
         self._set_stats_text(text)
+        if ok:  # only once shown; a failure is not cached, so opening the tab again retries
+            self._stats_for = res
 
     def _set_stats_text(self, text):
         self.stats_text.config(state=tk.NORMAL)
