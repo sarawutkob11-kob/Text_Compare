@@ -397,6 +397,11 @@ def _header_pair(A, B, delim):
     return ([c.strip() for c in A.header.split(delim)], [c.strip() for c in B.header.split(delim)])
 
 
+# display only: Column / Description cells and the header warning; exports keep the full text
+def _clip(s, n=300):
+    return s if len(s) <= n else s[:n] + "… (cut)"
+
+
 def _col_label(headers, c):
     if not headers:
         return str(c)
@@ -2895,8 +2900,13 @@ class TextComparisonApp:
             self._start_folder_comparison(o)
             return
 
-        self._run_bg("Comparison", lambda progress, cancel: compare_with_row_stats(o, cancel, progress),
-                     self._on_compare_done)
+        def work(progress, cancel):
+            res = compare_with_row_stats(o, cancel, progress)
+            # built here so the window does not freeze for it; _fill_diff_tree takes it out of res again
+            res["tree_rows"] = list(islice(iter_tree_rows(res, cancel), MAX_TREE_ROWS + 1))
+            return res
+
+        self._run_bg("Comparison", work, self._on_compare_done)
 
     def _start_folder_comparison(self, o):
         ext = self.file_extension.get().strip().lower()
@@ -3047,7 +3057,7 @@ class TextComparisonApp:
               f"  - Net change: {len(B.lines) - len(A.lines):,} lines",
               f"  - Compare time: {res['elapsed']:.2f}s", ""]
         if res["header_note"]:
-            L += ["⚠ " + res["header_note"], ""]
+            L += ["⚠ " + _clip(res["header_note"]), ""]
         if st["total"] > MAX_TREE_ROWS:
             L += [f"Note: tabs show only the first {MAX_TREE_ROWS:,} differences. "
                   "Use 'Export Differences to Excel' to get all of them.", ""]
@@ -3095,27 +3105,31 @@ class TextComparisonApp:
 
     @staticmethod
     def _oneline(s, n=300):
-        return s.replace("\t", "    ")[:n]
+        # n + 1 characters are enough to know it was cut; a very long line is not expanded in full
+        return _clip(s[:n + 1].replace("\t", "    "), n)
 
     def _fill_diff_tree(self, res):
         tree = self.diff_tree
         kids = tree.get_children()
         if kids:
             tree.delete(*kids)
-        st, o = res["stats"], res["opts"]
+        st = res["stats"]
         shown = 0
         truncated = False
-        for n, (typ, onum, nnum, col, otext, ntext, desc, _a, _b) in enumerate(
-                iter_column_diff_rows(res["A"], res["B"], res["ops"], o["col_delim"], res["norm"],
-                                      plans=res.get("align_plans")), 1):
+        # taken out of res: up to MAX_TREE_ROWS rows of text must not stay in memory next to the table
+        rows = res.pop("tree_rows", None)
+        if rows is None:  # a file of a folder comparison
+            rows = iter_tree_rows(res)
+        # Tcl called directly: tree.insert formats every value in Python, most of its time on 20,000 rows.
+        # Every value must already be a str (see iter_tree_rows).
+        call, w = tree.tk.call, tree._w
+        for n, values in enumerate(rows, 1):
             if n > MAX_TREE_ROWS:
                 truncated = True
                 break
-            tree.insert("", "end", values=(n, typ, "" if onum is None else onum, "" if nnum is None else nnum,
-                                           col, self._oneline(otext), self._oneline(ntext), desc),
-                        tags=(typ,))
+            call(w, "insert", "", "end", "-values", values, "-tags", (values[1],))
             shown = n
-        self.header_note_var.set("⚠ " + res["header_note"] if res["header_note"] else "")
+        self.header_note_var.set("⚠ " + _clip(res["header_note"]) if res["header_note"] else "")
         if st["total"] == 0:
             self.diff_count_var.set("✅ No differences")
         else:
@@ -3255,7 +3269,7 @@ class TextComparisonApp:
         self._sbs_for = None
         self._sbs_show_nums = self.show_line_numbers.get()
         self._set_sbs_note([])
-        if res is not None and sbs_run_inline(res):
+        if res is not None and sbs_paired_lines(res["ops"]) <= SBS_INLINE_PAIRS and sbs_run_inline(res):
             try:
                 L, R, blocks = self.build_side_by_side(res, self._sbs_show_nums)
                 self._set_sbs_text(L, R)
@@ -3319,7 +3333,7 @@ class TextComparisonApp:
             report(type(e), e, e.__traceback__)
 
     def _fill_side_by_side_tab(self):
-        # long lines or large results: same scheme as _fill_character_tab, "sbs" queue message
+        # long lines or many changed line pairs: same scheme as _fill_character_tab, "sbs" queue message
         res = self.result
         if res is None or self._sbs_for is res or self._sbs_running:
             return
@@ -4613,6 +4627,18 @@ def compare_with_row_stats(o, cancel, progress=None):
     return res
 
 
+def iter_tree_rows(res, cancel=None):
+    """Cell texts of the Differences table, row by row. No Tk: safe to run in a worker thread."""
+    line = TextComparisonApp._oneline
+    for n, (typ, onum, nnum, col, otext, ntext, desc, _a, _b) in enumerate(
+            iter_column_diff_rows(res["A"], res["B"], res["ops"], res["opts"]["col_delim"], res["norm"],
+                                  cancel=cancel, plans=res.get("align_plans")), 1):
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
+        yield (str(n), typ, "" if onum is None else str(onum), "" if nnum is None else str(nnum),
+               _clip(col), line(otext), line(ntext), _clip(desc))
+
+
 def write_then_replace(path, write, cancel=None):
     """Call write(tmp) on a file next to path, then swap it in: a cancel or an error leaves path untouched."""
     tmp = path + ".tmp"
@@ -4746,6 +4772,9 @@ def char_change_segments(res, cancel=None):
 SBS_LINE_PIECES = 40  # coloured pieces kept per long line (STAT_LONG_LINE characters or more)
 SBS_PIECE_CHARS = 1000  # longer pieces are split when inserted: scrolling sideways draws whole pieces
 SBS_INLINE_WORK = 10_000_000  # matching work done on the main thread, at most about 0.3 second
+# line pairs of changed blocks the tab is filled with right after a compare: more make tens of thousands of
+# coloured pieces, seconds of inserting even for short lines
+SBS_INLINE_PAIRS = 2000
 
 
 # Unified diff tab: Tk lays out every character of a very long line again on each scroll, so the text widget
@@ -4775,6 +4804,11 @@ def sbs_run_inline(res):
             if work > SBS_INLINE_WORK:
                 return False
     return True
+
+
+def sbs_paired_lines(ops):
+    """Number of (old, new) line pairs in the changed blocks."""
+    return sum(min(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in ops if tag == "replace")
 
 
 def limit_char_pieces(ls, rs):

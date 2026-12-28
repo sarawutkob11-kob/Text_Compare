@@ -29,14 +29,26 @@ class Var:
 
 
 class Tree:
+    """Stands in for ttk.Treeview. _fill_diff_tree calls Tcl directly (tree.tk.call(tree._w, "insert", ...));
+    insert() stays for the older reference modules these tests compare against. A real Treeview is covered in
+    test_fill_diff_tree_tcl.py."""
+    _w = ".fake_tree"
+
     def __init__(self):
         self.rows = []
+        self.tk = self
 
     def get_children(self):
         return []
 
+    def call(self, w, cmd, parent, where, values_opt, values, tags_opt, tags):
+        assert (w, cmd, parent, where, values_opt, tags_opt) == (self._w, "insert", "", "end", "-values", "-tags")
+        assert type(values) is tuple and len(values) == 8 and type(tags) is tuple
+        assert all(type(v) is str for v in values), values  # no conversion here: the app must pass str
+        self.rows.append((values, tags))
+
     def insert(self, parent, where, values=(), tags=()):
-        self.rows.append((tuple(values), tuple(tags)))
+        self.rows.append((tuple(map(str, values)), tuple(tags)))  # as ttk does with the old code's ints
 
 
 class FakeApp:
