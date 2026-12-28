@@ -18,7 +18,8 @@ HASHES = Path(__file__).parent / "golden" / "module_hashes.json"
 ALLOWED_NEW_PATTERNS = [r"FONT_\w+", r"COLOR_\w+", r"PAD"]
 ALLOWED_NEW_NAMES = {"paths_complete", "compare_hint", "delim_label",
                      "summarize_options", "apply_app_style", "ui_scale", "rounded_png",
-                     "STAT_SPECIAL_CHARS", "STATS_INLINE_PAIRS", "stat_pair_count", "char_statistics_text"}
+                     "STAT_SPECIAL_CHARS", "STATS_INLINE_PAIRS", "stat_pair_count", "char_statistics_text",
+                     "_clip"}  # X-PerfB: pinned by tests/test_clip_display.py
 # X-Y4: module-level functions defined AFTER the GUI classes, guarded too. If one is changed on purpose, replace the
 # hash of ONLY that name in tests/golden/module_hashes.json (never sweep the file with UPDATE_HASHES=1).
 GUARDED_AFTER_CLASS = ("char_changes", "displayed_stats", "compare_with_row_stats", "write_then_replace")

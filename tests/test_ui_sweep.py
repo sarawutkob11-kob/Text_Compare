@@ -285,7 +285,9 @@ def test_data_text_character_tab(loaded_app):
 
 def test_data_text_present_in_source():
     src = (ROOT / "text_compare_tool_new.py").read_text(encoding="utf-8")
-    for s in ('"\u26a0 " + res["header_note"]', '"\u2705 No differences"', "\U0001F4C4 File Encoding Details:",
+    # X-PerfB: both on-screen places (header label, Summary tab) cut the note; neither may show it uncut
+    assert src.count('"\u26a0 " + _clip(res["header_note"])') == 2
+    for s in ('"\u2705 No differences"', "\U0001F4C4 File Encoding Details:",
               "\U0001F524 CHARACTER-LEVEL ANALYSIS", "\U0001F4CD Change", "\u274c Original: ", "\U0001F4CA +"):
         assert s in src, s
 
