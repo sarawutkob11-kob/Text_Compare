@@ -3940,6 +3940,7 @@ class FolderResultDialog:
         self._preview_running = False
         self._preview_cancel = threading.Event()
         self._preview_job = None
+        self._preview_heavy = False  # the panes hold so much that deleting it all at once freezes the window
         top.bind("<Destroy>", lambda e: e.widget is top and self._stop_preview(), add="+")
         panes = self._panes = ttk.Frame(rbody, style="Plain.TFrame")
         panes.pack(fill=tk.BOTH, expand=True)
@@ -4178,6 +4179,15 @@ class FolderResultDialog:
         e = self._current()
         self._handled = self.listbox.curselection()
         self._stop_preview()
+        if self._preview_heavy:  # delete one pane now, the rest after the window had a turn
+            self._preview_heavy = False
+            self.blocks = []
+            self._writable(True)
+            self.left_text.delete("1.0", tk.END)
+            self._writable(False)
+            self._preview_running = True
+            self._preview_job = self.top.after(10, self._on_select)  # cancelled by another selection
+            return
         self._clear_texts()
         self._set_note([])
         self.detail_var.set("")
@@ -4197,9 +4207,13 @@ class FolderResultDialog:
             return
         res = e["res"]
         stats = res["stats"]
-        inline = sbs_run_inline(res)
+        inline = not preview_has_many_rows(res) and sbs_run_inline(res)
         if inline:
-            L, R, self.blocks = TextComparisonApp.build_side_by_side(res, True)
+            L, R, blocks = TextComparisonApp.build_side_by_side(res, True)
+            # known only once built (cheap): many coloured pieces make Tk slow even with few rows
+            inline = not preview_has_many_pieces(L, R)
+        if inline:
+            self.blocks = blocks
             lc, rc, lg, rg = self._preview_segments(L, R)
             for tw, segs in ((self.left_text, lc), (self.right_text, rc), (self.left_gutter, lg),
                              (self.right_gutter, rg)):
@@ -4224,7 +4238,7 @@ class FolderResultDialog:
             self._preview_job = None
 
     def _start_preview(self, res):
-        # long lines: same scheme as TextComparisonApp._fill_side_by_side_tab, with a queue of its own
+        # long lines, many rows or many pieces: same scheme as TextComparisonApp._fill_side_by_side_tab, with a queue of its own
         self._preview_running = True
         self._set_text(self.left_text, [("Calculating...", "")])
         # the worker gets no reference to the dialog: its tk variables must not be freed in that thread
@@ -4243,6 +4257,7 @@ class FolderResultDialog:
             return
         self._set_note(limited)
         self._clear_texts()
+        self._preview_heavy = len(batches) >= PREVIEW_HEAVY_BATCHES
         self._writable(True, bindings=False)
         self._insert_preview_slice(batches, blocks, 0)
 
@@ -4811,6 +4826,49 @@ def sbs_paired_lines(ops):
     return sum(min(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in ops if tag == "replace")
 
 
+# Preview of the folder window: results with more rows than this are built in a worker even with short lines
+PREVIEW_INLINE_ROWS = 2000
+
+
+def preview_has_many_rows(res):
+    """True when the side by side view of res has more than PREVIEW_INLINE_ROWS rows (an equal block that
+    build_side_by_side folds counts as its context rows and the "identical lines" row)."""
+    ops, ctx = res["ops"], res["opts"]["context"]
+    show_all = len(res["A"].lines) + len(res["B"].lines) <= FULL_VIEW_LIMIT
+    rows = 0
+    for tag, i1, i2, j1, j2 in ops:
+        n = max(i2 - i1, j2 - j1)
+        rows += min(n, 2 * ctx + 1) if tag == "equal" and not show_all else n
+        if rows > PREVIEW_INLINE_ROWS:
+            return True
+    return False
+
+
+# Same preview, few rows but many coloured pieces: Tk's time to lay out a line grows with the square of its
+# pieces. Sum of those squares above which the worker inserts the result in slices (about 0.5 second at once)
+PREVIEW_INLINE_COST = 500_000
+
+
+def preview_has_many_pieces(L, R):
+    """True when the squares of the piece counts of the lines of build_side_by_side's L and R add up to more
+    than PREVIEW_INLINE_COST."""
+    cost = 0
+    for segs in (L, R):
+        pieces = 0
+        for text, _ in segs:
+            pieces += 1
+            if text == "\n":
+                cost += pieces * pieces
+                if cost > PREVIEW_INLINE_COST:
+                    return True
+                pieces = 0
+    return False
+
+
+# from this many preview_batches (about 100 pieces each) the old preview is deleted in two steps
+PREVIEW_HEAVY_BATCHES = 500
+
+
 def limit_char_pieces(ls, rs):
     """Cut the char_segments of a line pair down to about SBS_LINE_PIECES pieces per side.
 
@@ -4875,7 +4933,7 @@ def preview_batches(parts, size=100):
 
 
 def folder_preview_worker(res, gen, cancel, out):
-    """Preview of the folder window for a result with long lines: puts (gen, batches, blocks, limited) in the
+    """Preview of the folder window for long lines, many rows or many pieces: puts (gen, batches, blocks, limited) in the
     queue out, nothing once cancel is set. No Tk: runs in a worker thread."""
     limited = []
     try:

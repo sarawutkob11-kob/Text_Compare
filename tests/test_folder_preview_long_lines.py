@@ -6,6 +6,7 @@ The worker tests replace the calculation by a gated wrapper, so each test decide
 All data is synthetic."""
 import hashlib
 import json
+import random
 import threading
 import time
 import tkinter as tk
@@ -15,7 +16,7 @@ import pytest
 from _tkinter import DONT_WAIT
 
 import text_compare_tool_new as m
-from test_sbs_long_lines import (CALC, CASES, LAZY, edited, force_worker, gate, many_edits,  # noqa: F401
+from test_sbs_long_lines import (CALC, CASES, LAZY, Gate, edited, force_worker, gate, many_edits,  # noqa: F401
                                  no_gc_in_workers, rnd, two)
 from test_stats_worker import compare, mixed_lines
 
@@ -390,3 +391,292 @@ def test_cancelled_worker_reports_nothing(tmp_path):
     cancel.set()
     m.folder_preview_worker(compare(tmp_path, *mixed_lines(9)), 1, cancel, out)
     assert out.empty()
+
+
+# ---------------------------------------------------------------------------------- X-Perf2: many short rows
+
+ROWS = m.PREVIEW_INLINE_ROWS
+
+
+def one_change(n):
+    old = [f"row {i}" for i in range(n)]
+    return old, old[:5] + ["row 5!"] + old[6:]
+
+
+def spread(total, every):
+    old = [f"row {i}" for i in range(total)]
+    return old, [s + "!" if i % every == 5 else s for i, s in enumerate(old)]
+
+
+MANY = {  # name: (old lines, new lines): short lines only, over ROWS rows
+    "replaced": lambda: spread(2500, 10),
+    "added_only": lambda: (["k"], ["k"] + [f"new {i}" for i in range(2500)]),
+    "removed_only": lambda: (["k"] + [f"old {i}" for i in range(2500)], ["k"]),
+    "folded": lambda: spread(11000, 30),  # over FULL_VIEW_LIMIT: equal runs folded, still over ROWS rows
+    "just_under_long": lambda: ([f"{i} " + rnd(190, i) for i in range(2100)],
+                                [f"{i} " + many_edits(rnd(190, i), 60) if i % 20 == 3 else f"{i} " + rnd(190, i)
+                                 for i in range(2100)]),
+}
+
+
+def steps(d):
+    seen = []
+    for direction in (1, 1, -1, -1, -1):
+        d._step(direction)
+        seen.append(view(d))
+    return seen
+
+
+@pytest.mark.parametrize("name", sorted(MANY))
+def test_x_perf2_worker_preview_equals_the_inline_one(open_dialog, tmp_path, monkeypatch, name):
+    res = compare(tmp_path, *MANY[name]())
+    assert m.sbs_run_inline(res) and m.preview_has_many_rows(res)
+    with monkeypatch.context() as mp:
+        mp.setattr(m, "PREVIEW_INLINE_ROWS", 10 ** 9)
+        mp.setattr(m, "PREVIEW_INLINE_COST", 10 ** 12)
+        at_once = open_dialog(res)
+        assert not at_once._preview_running
+    d = open_dialog(res)
+    assert d._preview_running and left(d) == CALC and d.blocks == []
+    wait_done(d)
+    assert view(d) == view(at_once)
+    assert not d._note_label.winfo_manager()
+    assert_idle(d)
+    assert steps(d) == steps(at_once)
+
+
+@pytest.mark.parametrize("rows, worker", [(ROWS - 1, False), (ROWS, False), (ROWS + 1, True)])
+def test_x_perf2_row_boundary(open_dialog, tmp_path, rows, worker):
+    d = open_dialog(compare(tmp_path, *one_change(rows)))
+    assert d._preview_running is worker and (left(d) == CALC) is worker
+    wait_done(d)
+    assert len(left(d).splitlines()) == rows and len(d.blocks) == 1
+
+
+def test_x_perf2_large_file_with_one_change_stays_instant(open_dialog, tmp_path):
+    res = compare(tmp_path, *one_change(30000))
+    assert not m.preview_has_many_rows(res)
+    d = open_dialog(res)
+    assert not d._preview_running and len(d.blocks) == 1 and "row 5!" in right(d)
+
+
+@pytest.mark.parametrize("leave", ["short file", "close"])
+def test_x_perf2_leaving_a_many_row_preview(open_dialog, tmp_path, monkeypatch, leave):
+    (tmp_path / "2").mkdir()
+    many = compare(tmp_path, *one_change(ROWS + 1))
+    short = compare(tmp_path / "2", ["p", "q", "r"], ["p", "Q!", "r"])
+    gate = Gate(monkeypatch)  # not force_worker: the row count alone sends `many` to the worker
+    try:
+        d = open_dialog(many, short)
+        pump_until(d, lambda: len(gate.calls) == 1)
+        if leave == "close":
+            d.top.destroy()
+        else:
+            click(d, 1)
+            final = view(d)
+            assert right(d) == "p\nQ!\nr\n"
+        assert gate.cancels[0].is_set() and d._preview_job is None
+    finally:
+        gate.release_all()
+    gate.threads[0].join(30)
+    assert not gate.threads[0].is_alive()
+    if leave != "close":
+        pump(d)
+        assert view(d) == final
+        assert_idle(d)
+
+
+# ---------------------------------------------------------------------------------- X-Perf2: few rows, many pieces
+
+COST = m.PREVIEW_INLINE_COST
+
+
+def amounts(rows, columns):
+    """CSV whose amounts all change: many coloured pieces per line, every line short."""
+    def lines(seed):
+        r = random.Random(seed)
+        return [",".join(f"{r.randrange(10 ** 8) / 100:.2f}" for _ in range(columns)) for _ in range(rows)]
+    return lines(1), lines(2)
+
+
+def cost_of(res):
+    L, R, _ = m.TextComparisonApp.build_side_by_side(res, True)
+    total = 0
+    for segs in (L, R):
+        pieces = 0
+        for text, _ in segs:
+            pieces += 1
+            if text == "\n":
+                total, pieces = total + pieces * pieces, 0
+    return total
+
+
+def test_x_perf2_cost_limit_is_exclusive():
+    line = [("a", "")] * 99 + [("\n", "")]  # 100 pieces: 10,000
+    half = line * (COST // 20000)
+    assert COST % 20000 == 0
+    assert not m.preview_has_many_pieces(half, half)
+    assert m.preview_has_many_pieces(half + [("\n", "")], half)
+    assert m.preview_has_many_pieces(half, half + [("\n", "")])
+
+
+@pytest.mark.parametrize("over", [False, True])
+def test_x_perf2_files_just_under_and_over_the_cost(open_dialog, tmp_path, over):
+    old, new = amounts(1000, 8)
+    per_row = cost_of(compare(tmp_path, old[:100], new[:100])) / 100
+    rows = int(COST / per_row * (1.05 if over else 0.95))
+    res = compare(tmp_path, old[:rows], new[:rows])
+    assert (cost_of(res) > COST) is over and 0.9 * COST < cost_of(res) < 1.1 * COST
+    assert m.sbs_run_inline(res) and not m.preview_has_many_rows(res)
+    d = open_dialog(res)
+    assert d._preview_running is over and (left(d) == CALC) is over
+    wait_done(d)
+    assert left(d).splitlines() == old[:rows]
+
+
+def test_x_perf2_2000_rows_with_small_differences_stay_instant(open_dialog, tmp_path):
+    old = [f"{i:05d},name,100" for i in range(ROWS)]
+    d = open_dialog(compare(tmp_path, old, [s[:-1] + "1" for s in old]))
+    assert not d._preview_running and len(left(d).splitlines()) == ROWS
+    assert d.left_text.tag_ranges("removed_char")
+
+
+@pytest.mark.parametrize("rows, columns, col", [(1000, 4, None), (1000, 8, None), (400, 15, None),
+                                                (400, 15, ",")])
+def test_x_perf2_dense_file_goes_to_the_worker_and_looks_the_same(open_dialog, tmp_path, monkeypatch,
+                                                                  rows, columns, col):
+    res = compare(tmp_path, *amounts(rows, columns), col)
+    assert m.sbs_run_inline(res) and not m.preview_has_many_rows(res) and cost_of(res) > COST
+    with monkeypatch.context() as mp:
+        mp.setattr(m, "PREVIEW_INLINE_COST", 10 ** 12)
+        at_once = open_dialog(res)
+        assert not at_once._preview_running
+    d = open_dialog(res)
+    assert d._preview_running and left(d) == CALC and d.blocks == []
+    wait_done(d)
+    assert view(d) == view(at_once)
+    assert d.left_text.tag_ranges("removed_char") and d.right_text.tag_ranges("added_char")
+    assert not d._note_label.winfo_manager()
+    assert_idle(d)
+    assert steps(d) == steps(at_once)
+
+
+# ---------------------------------------------------------------------------------- X-Perf2: two-step deletion
+
+@pytest.fixture
+def heavy(open_dialog, tmp_path, monkeypatch):
+    """Window showing a preview that is deleted in two steps, a short file, an error row and another big file."""
+    monkeypatch.setattr(m, "PREVIEW_HEAVY_BATCHES", 1)
+    for sub in ("2", "3"):
+        (tmp_path / sub).mkdir()
+    big = compare(tmp_path, *one_change(ROWS + 1))
+    short = compare(tmp_path / "2", ["p", "q", "r"], ["p", "Q!", "r"])
+    other = compare(tmp_path / "3", *spread(2500, 10))
+    d = open_dialog(big, short, ERROR_ROW, other)
+    wait_done(d)
+    assert d._preview_heavy
+    return d
+
+
+def fresh(open_dialog, d, i):
+    """What row i looks like in a window that never showed anything else."""
+    other = open_dialog(d.shown[i])
+    if d.shown[i]["status"] == "diff":
+        wait_done(other)
+    return view(other)
+
+
+def pick(d, i):
+    """Select and handle a row without letting the event loop run."""
+    d.listbox.selection_set(i)
+    d._on_select()
+
+
+def assert_between_the_steps(d):
+    assert left(d) == "" and right(d) != ""
+    assert d._preview_running and d._preview_job and d.blocks == []
+    before = view(d)
+    d._step(1)  # Next does nothing: there are no blocks now
+    assert view(d) == before
+    for w in panes(d):
+        assert str(w.cget("state")) == "disabled"
+
+
+@pytest.mark.parametrize("row", [1, 2, 3])
+def test_x_perf2_switching_from_a_heavy_preview(open_dialog, heavy, row):
+    d = heavy
+    pick(d, row)
+    assert_between_the_steps(d)
+    pump_until(d, lambda: not d._preview_running)
+    pump(d)
+    assert d.title_var.get() == d.shown[row]["name"]
+    assert view(d) == fresh(open_dialog, d, row)
+    assert_idle(d)
+
+
+def test_x_perf2_switching_back_and_forth(open_dialog, heavy):
+    d = heavy
+    first = view(d)
+    for _ in range(2):
+        click(d, 1)
+        pump_until(d, lambda: right(d) == "p\nQ!\nr\n")
+        assert not d._preview_heavy
+        click(d, 0)
+        wait_done(d)
+        assert view(d) == first and d._preview_heavy
+
+
+@pytest.mark.parametrize("then", [0, 1, 2, 3])
+def test_x_perf2_another_row_between_the_steps(open_dialog, heavy, then):
+    """Including a return to the file whose preview is half deleted (then=0)."""
+    d = heavy
+    pick(d, 1 if then != 1 else 3)
+    assert_between_the_steps(d)
+    pick(d, then)
+    wait_done(d)
+    pump(d)
+    assert d.title_var.get() == d.shown[then]["name"]
+    assert view(d) == fresh(open_dialog, d, then)
+    assert_idle(d)
+
+
+@pytest.mark.parametrize("close", [close_from_python, close_with_x])
+def test_x_perf2_close_between_the_steps(heavy, close):
+    d = heavy
+    pick(d, 3)
+    assert_between_the_steps(d)
+    close(d)
+    assert d._preview_job is None and not d._preview_running
+    pump(d)  # open_dialog checks that no callback raised
+
+
+def test_x_perf2_search_from_a_heavy_preview(open_dialog, heavy):
+    d = heavy
+    d.search_var.set("no such file")
+    pump(d)
+    assert [left(d), right(d), d.title_var.get(), d.detail_var.get(), d.blocks] == ["", "", "", "", []]
+    assert_idle(d)
+    d.search_var.set("")
+    d.app.root.update()
+    click(d, 0)
+    wait_done(d)
+    assert view(d) == fresh(open_dialog, d, 0)
+
+
+@pytest.mark.parametrize("extra, is_heavy", [(0, True), (1, False)])
+def test_x_perf2_heavy_limit(open_dialog, tmp_path, monkeypatch, extra, is_heavy):
+    res = compare(tmp_path, *one_change(ROWS + 1))
+    L, R, _ = m.TextComparisonApp.build_side_by_side(res, True)
+    count = len(m.preview_batches(m.FolderResultDialog._preview_segments(L, R)))
+    monkeypatch.setattr(m, "PREVIEW_HEAVY_BATCHES", count + extra)
+    d = open_dialog(res)
+    wait_done(d)
+    assert d._preview_heavy is is_heavy
+
+
+@pytest.mark.parametrize("lines, is_heavy", [(lambda: amounts(2000, 15), True),
+                                             (lambda: spread(2500, 10), False)], ids=["dense", "plain"])
+def test_x_perf2_real_heavy_limit(tmp_path, lines, is_heavy):
+    L, R, _ = m.TextComparisonApp.build_side_by_side(compare(tmp_path, *lines()), True, None, [])
+    count = len(m.preview_batches(m.FolderResultDialog._preview_segments(L, R)))
+    assert (count >= m.PREVIEW_HEAVY_BATCHES) is is_heavy
