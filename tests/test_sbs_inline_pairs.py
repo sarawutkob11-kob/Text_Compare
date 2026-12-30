@@ -256,20 +256,35 @@ def test_new_compare_or_clear_between_slices(mid_insert, small, action):
     assert_read_only(app)
 
 
-def test_result_opened_from_the_folder_window(shown_app, big, small, monkeypatch, builds):
+@pytest.mark.parametrize("when", ["done", "partly filled"])
+def test_result_opened_from_the_folder_window(shown_app, big, small, monkeypatch, builds, when):
     app = shown_app
     expected = filled_at_once(app, big, monkeypatch)
     app._on_compare_done(small)
     del builds[:]
+    if when == "partly filled":
+        monkeypatch.setattr(m, "CHAR_TAB_SLICE_SECONDS", 1e-9)
     d = m.FolderResultDialog(app, {"entries": [{"name": "pick.txt", "status": "diff", "res": big}],
                                    "compared": 1, "single": False, "old_dir": "C:/fake/old", "new_dir": "C:/fake/new"})
     try:
-        d.top.update()
-        # the preview of the folder window goes by sbs_run_inline only: filled at once, on the main thread
-        assert not d._preview_running and len(d.blocks) == LIMIT + 1
-        assert "new text 2000!" in d.right_text.get("1.0", "end-1c")
-        assert builds and all(t is threading.main_thread() for t in builds)
+        # X-Perf2: 4,002 rows are over PREVIEW_INLINE_ROWS, so the preview is built in a worker
+        assert d._preview_running and d.blocks == [] and d.left_text.get("1.0", "end-1c") == CALC
+        if when == "partly filled":
+            real_after = d.top.after  # hold each next slice, or one update() may run them all
+            monkeypatch.setattr(d.top, "after", lambda ms, f=None, *a: real_after(ms if ms != 5 else 300, f, *a))
+            pump_until(app, lambda: d.left_text.get("1.0", "end-1c") not in ("", CALC), timeout=60)
+            assert d._preview_running and d.blocks == []
+        else:
+            pump_until(app, lambda: not d._preview_running, timeout=60)
+            assert len(d.blocks) == LIMIT + 1
+            assert "new text 2000!" in d.right_text.get("1.0", "end-1c")
+        assert builds and all(t is not threading.main_thread() for t in builds)
         d._open_in_main()
+        assert app.result is big
+        if when == "partly filled":  # opening in the main window leaves the preview to finish
+            pump_until(app, lambda: not d._preview_running, timeout=120)
+            assert len(d.blocks) == LIMIT + 1
+            assert "new text 2000!" in d.right_text.get("1.0", "end-1c")
     finally:
         d.top.destroy()
     assert app.result is big
